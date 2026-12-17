@@ -1,344 +1,1727 @@
 const sections = [
-  { title: "Scope & readiness", description: "Agree on what is shipping, who owns it, and what would stop the release.", items: [
-    ["Release scope, user impact, and known limitations are documented."], ["Acceptance criteria and release-blocking defects are agreed by product and engineering."], ["Supported browsers, operating systems, device classes, locales, and regions are listed."], ["Third-party services, SDKs, APIs, and operational owners are identified."], ["Required regulatory, contractual, marketplace, and organizational approvals are complete."], ["Release notes, support instructions, and internal communications are ready."], ["A named release owner and an on-call contact are available during rollout."]]},
-  { title: "Code, build & supply chain", description: "Make sure the tested artifact is the artifact you intend to ship.", items: [
-    ["Release is built from the intended reviewed commit or tag using a clean, reproducible pipeline."], ["Required code review, CI checks, static analysis, and automated tests have passed."], ["Production build has no debug menus, test accounts, sample data, or development endpoints."], ["Dependencies, SDKs, plugins, and base images have been reviewed for known vulnerabilities."], ["Software bill of materials or dependency inventory is available where policy or customers require it."], ["Secrets are not embedded in source, client bundles, packages, logs, or build artifacts."], ["Signing keys, certificates, entitlements, identifiers, and version numbers are correct and access is restricted."], ["Artifacts are traceable to the build that was tested; license and attribution requirements are met."]]},
-  { title: "Quality & compatibility", description: "Exercise critical paths and the real devices, browsers, and upgrade paths you support.", items: [
-    ["Critical user journeys pass on the release candidate, including sign-in and core tasks."], ["Validation, empty, loading, success, timeout, offline, retry, and error states work as intended."], ["Data changes, migrations, imports/exports, and version compatibility have been checked."], ["Release candidate has been tested across supported devices, OS versions, screen sizes, and browsers."], ["Upgrade from the previous production version and first-run experience have been checked."], ["Time zones, daylight saving, formats, localization, long text, and RTL layouts have been checked where supported."], ["Network loss, slow connections, low storage, interrupted operations, and background/resume behavior are checked where relevant."], ["No known release-blocking crash, data-loss, security, or accessibility defect remains."]]},
-  { title: "Security & privacy", description: "Review changed paths, data flows, user choices, and recovery rights.", items: [
-    ["Threats and sensitive data flows have been reviewed; protected actions are authorized server-side."], ["Authentication, session expiry/revocation, password reset, MFA, and account recovery work where offered."], ["Transport uses current TLS; sensitive data is protected at rest and excluded from URLs and unnecessary logs."], ["Input validation, output encoding, access control, rate limits, and abuse protections are checked for changed paths."], ["Website security headers and browser policies are configured appropriately."], ["Local storage, deep links, app permissions, inter-process boundaries, and file handling are reviewed where applicable."], ["Production data is not used in test environments unless approved, minimized, and protected."], ["Collection and sharing match privacy notices; consent and permission prompts are contextual."], ["Retention, export, correction, and deletion flows work, including account deletion where users can create accounts."], ["Privacy policy, terms, support contact, cookie controls, and subprocessor disclosures are current and reachable."], ["A security contact and vulnerability-reporting process are available."]]},
-  { title: "Accessibility & experience", description: "Test with people and settings that reveal whether every key task is actually usable.", items: [
-    ["Key workflows work with keyboard-only navigation on web/desktop and assistive technology on apps."], ["Screen-reader names, roles, values, focus order, announcements, and modal behavior are checked."], ["Text resize, zoom, contrast, non-color cues, visible focus, reduced motion, and touch target size are checked."], ["Images, charts, audio, and video have appropriate text alternatives, captions, or transcripts."], ["Forms clearly identify required fields, errors, instructions, and recovery paths."], ["Accessibility is reviewed against the product's target, such as WCAG 2.2 AA for web; manual checks supplement automation."], ["Layout and interaction work on narrow, wide, and rotated screens with supported input methods."]]},
-  { title: "Performance & operations", description: "Know what healthy looks like and how the team will notice trouble.", items: [
-    ["Load, startup, interaction, memory, battery, and network use meet agreed budgets on representative devices."], ["Web Core Web Vitals are measured for key pages in field data where available; regressions have an owner."], ["Capacity and load tests cover expected peak use and scaling limits for changed services."], ["Timeouts, retries, queues, circuit breakers, quotas, and graceful degradation behave safely under failure."], ["Health checks, dashboards, logs, traces, crash reporting, and actionable alerts are enabled."], ["Monitoring excludes secrets and unnecessary personal data; retention and access are appropriate."], ["Backup and restore procedures are documented, and restore has been demonstrated at an appropriate interval."], ["Schema changes have a rollback or rehearsed forward-recovery plan."], ["Feature flags and remote configuration have safe defaults, owners, and a tested disable path where used."], ["Support and incident responders know how to identify the release and find its runbook."]]},
-  { title: "Environment & change", description: "Prepare production, data, and the rollout controls before the first user sees the release.", items: [
-    ["Production variables, domains, API endpoints, OAuth redirects, webhooks, and allowlists are correct."], ["DNS, TLS certificates, CDN/cache rules, CORS, email delivery, and redirects are verified for changed routes."], ["Production integrations use the intended accounts and keys; sandbox credentials are not active."], ["Migrations are reviewed for runtime, locks, volume, idempotency, and recovery."], ["A current backup or snapshot and restore access are available before risky data changes."], ["Rollout strategy, blast radius, success metrics, stop conditions, and recovery steps are explicit."], ["Scheduled jobs, queues, background workers, and event consumers are ready."], ["Maintenance window and user notice are arranged if service interruption requires them."]]},
-  { title: "Website", tag: "WEB", platforms: ["website"], description: "Use when releasing a website or web app.", items: [
-    ["Production pages, navigation, forms, search, authentication, and important links work in supported browsers."], ["Responsive layouts, browser back/forward, refresh, and direct deep links work."], ["HTTPS, canonical host, redirects, error pages, robots rules, sitemap, and canonical metadata are correct."], ["Search/social metadata, favicon, app icons, structured data, and production copy are final and accurate."], ["Cookie consent, analytics, advertising pixels, and tags respect user choices and applicable requirements."], ["Cache invalidation, service worker/PWA updates, offline fallback, and stale asset handling are checked if used."], ["No source maps, debug endpoints, directory listings, or unintended private files are publicly exposed."], ["Key pages are checked for indexability, broken links, and production performance."]]},
-  { title: "Mobile app", tag: "IOS · ANDROID", platforms: ["ios", "android"], description: "Use when releasing to the Apple App Store or Google Play.", items: [
-    ["Production-signed package installs, launches, upgrades, and operates on supported OS versions and device types."], ["Store listing, screenshots, icons, age/content ratings, regions, pricing, release notes, and support/privacy URLs are final."], ["Store privacy and data-safety declarations match app and SDK behavior."], ["Permission declarations match actual use; denied permissions leave a reasonable path forward."], ["In-app purchases, subscriptions, restore flows, entitlements, and environment configuration are validated where used."], ["Push notifications, app links, deferred links, extensions, and background tasks work where offered."], ["Crash reporting and analytics use production configuration and collect only disclosed data."], ["Review notes contain working demo access and steps; review backend services will remain available."], ["TestFlight or Play testing feedback and pre-launch reports were reviewed; material issues are resolved."], ["Store rollout is staged or phased where appropriate, with monitoring and stop criteria."]]},
-  { title: "Desktop app", tag: "DESKTOP", platforms: ["desktop"], description: "Use when releasing a Windows, macOS, or Linux application.", items: [
-    ["Installer or package is signed/notarized as required and publisher identity is verified by the OS."], ["Fresh install, upgrade, uninstall, repair, and rollback work on supported OS versions and architectures."], ["File associations, protocol handlers, auto-start, network prompts, and OS permissions are intentional."], ["Auto-update verifies authenticity, handles interruption, and provides a safe recovery path."], ["App data, logs, caches, and settings use appropriate OS locations and remain protected."], ["Accessibility is checked with native screen readers, keyboard navigation, high contrast, and display scaling."], ["Offline work and reconnection are checked if users may work without a network."], ["System requirements, release notes, signing identity, and uninstall/support instructions are published."]]},
-  { title: "Tablet & large screens", tag: "TABLET", platforms: ["tablet"], description: "Use when tablets, foldables, or resizable layouts are supported.", items: [
-    ["Layouts use large displays well and remain usable in portrait and landscape."], ["Split view, multi-window, resizable windows, external keyboard, pointer, and stylus work where supported."], ["Foldable hinge and device posture behavior are checked if supported."], ["Touch targets and one-handed reach remain practical on intended device sizes."], ["Store compatibility and screenshots accurately represent the tablet experience."]]},
-  { title: "Release & follow-up", description: "Observe the rollout, capture what happened, and clean up temporary access.", items: [
-    ["Go/no-go confirms critical checks passed or accepted exceptions have a named owner."], ["Release artifact, version, and rollout settings are double-checked before publishing."], ["Support and stakeholders have release notes or internal communication as appropriate."], ["Production smoke tests pass after rollout, including sign-in and key user journeys."], ["Errors, crashes, latency, resource use, core metrics, and support reports are watched during the observation window."], ["Stop conditions trigger a pause, rollback, or mitigation with a named decision maker."], ["Customer reports and incidents are triaged and communicated."], ["Outcome, exceptions, incidents, and follow-up work are recorded."], ["Temporary flags, access grants, test data, and credentials are removed or rotated when no longer needed."]]},
+  {
+    title: "Scope & readiness",
+    description:
+      "Agree on what is shipping, who owns it, and what would stop the release.",
+    items: [
+      ["Release scope, user impact, and known limitations are documented."],
+      [
+        "Acceptance criteria and release-blocking defects are agreed by product and engineering.",
+      ],
+      [
+        "Supported browsers, operating systems, device classes, locales, and regions are listed.",
+      ],
+      [
+        "Third-party services, SDKs, APIs, and operational owners are identified.",
+      ],
+      [
+        "Required regulatory, contractual, marketplace, and organizational approvals are complete.",
+      ],
+      [
+        "Release notes, support instructions, and internal communications are ready.",
+      ],
+      [
+        "A named release owner and an on-call contact are available during rollout.",
+      ],
+    ],
+  },
+  {
+    title: "Code, build & supply chain",
+    description:
+      "Make sure the tested artifact is the artifact you intend to ship.",
+    items: [
+      [
+        "Release is built from the intended reviewed commit or tag using a clean, reproducible pipeline.",
+      ],
+      [
+        "Required code review, CI checks, static analysis, and automated tests have passed.",
+      ],
+      [
+        "Production build has no debug menus, test accounts, sample data, or development endpoints.",
+      ],
+      [
+        "Dependencies, SDKs, plugins, and base images have been reviewed for known vulnerabilities.",
+      ],
+      [
+        "Software bill of materials or dependency inventory is available where policy or customers require it.",
+      ],
+      [
+        "Secrets are not embedded in source, client bundles, packages, logs, or build artifacts.",
+      ],
+      [
+        "Signing keys, certificates, entitlements, identifiers, and version numbers are correct and access is restricted.",
+      ],
+      [
+        "Artifacts are traceable to the build that was tested; license and attribution requirements are met.",
+      ],
+    ],
+  },
+  {
+    title: "Quality & compatibility",
+    description:
+      "Exercise critical paths and the real devices, browsers, and upgrade paths you support.",
+    items: [
+      [
+        "Critical user journeys pass on the release candidate, including sign-in and core tasks.",
+      ],
+      [
+        "Validation, empty, loading, success, timeout, offline, retry, and error states work as intended.",
+      ],
+      [
+        "Data changes, migrations, imports/exports, and version compatibility have been checked.",
+      ],
+      [
+        "Release candidate has been tested across supported devices, OS versions, screen sizes, and browsers.",
+      ],
+      [
+        "Upgrade from the previous production version and first-run experience have been checked.",
+      ],
+      [
+        "Time zones, daylight saving, formats, localization, long text, and RTL layouts have been checked where supported.",
+      ],
+      [
+        "Network loss, slow connections, low storage, interrupted operations, and background/resume behavior are checked where relevant.",
+      ],
+      [
+        "No known release-blocking crash, data-loss, security, or accessibility defect remains.",
+      ],
+    ],
+  },
+  {
+    title: "Security & privacy",
+    description:
+      "Review changed paths, data flows, user choices, and recovery rights.",
+    items: [
+      [
+        "Threats and sensitive data flows have been reviewed; protected actions are authorized server-side.",
+      ],
+      [
+        "Authentication, session expiry/revocation, password reset, MFA, and account recovery work where offered.",
+      ],
+      [
+        "Transport uses current TLS; sensitive data is protected at rest and excluded from URLs and unnecessary logs.",
+      ],
+      [
+        "Input validation, output encoding, access control, rate limits, and abuse protections are checked for changed paths.",
+      ],
+      [
+        "Website security headers and browser policies are configured appropriately.",
+      ],
+      [
+        "Local storage, deep links, app permissions, inter-process boundaries, and file handling are reviewed where applicable.",
+      ],
+      [
+        "Production data is not used in test environments unless approved, minimized, and protected.",
+      ],
+      [
+        "Collection and sharing match privacy notices; consent and permission prompts are contextual.",
+      ],
+      [
+        "Retention, export, correction, and deletion flows work, including account deletion where users can create accounts.",
+      ],
+      [
+        "Privacy policy, terms, support contact, cookie controls, and subprocessor disclosures are current and reachable.",
+      ],
+      ["A security contact and vulnerability-reporting process are available."],
+    ],
+  },
+  {
+    title: "Accessibility & experience",
+    description:
+      "Test with people and settings that reveal whether every key task is actually usable.",
+    items: [
+      [
+        "Key workflows work with keyboard-only navigation on web/desktop and assistive technology on apps.",
+      ],
+      [
+        "Screen-reader names, roles, values, focus order, announcements, and modal behavior are checked.",
+      ],
+      [
+        "Text resize, zoom, contrast, non-color cues, visible focus, reduced motion, and touch target size are checked.",
+      ],
+      [
+        "Images, charts, audio, and video have appropriate text alternatives, captions, or transcripts.",
+      ],
+      [
+        "Forms clearly identify required fields, errors, instructions, and recovery paths.",
+      ],
+      [
+        "Accessibility is reviewed against the product's target, such as WCAG 2.2 AA for web; manual checks supplement automation.",
+      ],
+      [
+        "Layout and interaction work on narrow, wide, and rotated screens with supported input methods.",
+      ],
+    ],
+  },
+  {
+    title: "Performance & operations",
+    description:
+      "Know what healthy looks like and how the team will notice trouble.",
+    items: [
+      [
+        "Load, startup, interaction, memory, battery, and network use meet agreed budgets on representative devices.",
+      ],
+      [
+        "Web Core Web Vitals are measured for key pages in field data where available; regressions have an owner.",
+      ],
+      [
+        "Capacity and load tests cover expected peak use and scaling limits for changed services.",
+      ],
+      [
+        "Timeouts, retries, queues, circuit breakers, quotas, and graceful degradation behave safely under failure.",
+      ],
+      [
+        "Health checks, dashboards, logs, traces, crash reporting, and actionable alerts are enabled.",
+      ],
+      [
+        "Monitoring excludes secrets and unnecessary personal data; retention and access are appropriate.",
+      ],
+      [
+        "Backup and restore procedures are documented, and restore has been demonstrated at an appropriate interval.",
+      ],
+      ["Schema changes have a rollback or rehearsed forward-recovery plan."],
+      [
+        "Feature flags and remote configuration have safe defaults, owners, and a tested disable path where used.",
+      ],
+      [
+        "Support and incident responders know how to identify the release and find its runbook.",
+      ],
+    ],
+  },
+  {
+    title: "Environment & change",
+    description:
+      "Prepare production, data, and the rollout controls before the first user sees the release.",
+    items: [
+      [
+        "Production variables, domains, API endpoints, OAuth redirects, webhooks, and allowlists are correct.",
+      ],
+      [
+        "DNS, TLS certificates, CDN/cache rules, CORS, email delivery, and redirects are verified for changed routes.",
+      ],
+      [
+        "Production integrations use the intended accounts and keys; sandbox credentials are not active.",
+      ],
+      [
+        "Migrations are reviewed for runtime, locks, volume, idempotency, and recovery.",
+      ],
+      [
+        "A current backup or snapshot and restore access are available before risky data changes.",
+      ],
+      [
+        "Rollout strategy, blast radius, success metrics, stop conditions, and recovery steps are explicit.",
+      ],
+      [
+        "Scheduled jobs, queues, background workers, and event consumers are ready.",
+      ],
+      [
+        "Maintenance window and user notice are arranged if service interruption requires them.",
+      ],
+    ],
+  },
+  {
+    title: "Website",
+    tag: "WEB",
+    platforms: ["website"],
+    description: "Use when releasing a website or web app.",
+    items: [
+      [
+        "Production pages, navigation, forms, search, authentication, and important links work in supported browsers.",
+      ],
+      [
+        "Responsive layouts, browser back/forward, refresh, and direct deep links work.",
+      ],
+      [
+        "HTTPS, canonical host, redirects, error pages, robots rules, sitemap, and canonical metadata are correct.",
+      ],
+      [
+        "Search/social metadata, favicon, app icons, structured data, and production copy are final and accurate.",
+      ],
+      [
+        "Cookie consent, analytics, advertising pixels, and tags respect user choices and applicable requirements.",
+      ],
+      [
+        "Cache invalidation, service worker/PWA updates, offline fallback, and stale asset handling are checked if used.",
+      ],
+      [
+        "No source maps, debug endpoints, directory listings, or unintended private files are publicly exposed.",
+      ],
+      [
+        "Key pages are checked for indexability, broken links, and production performance.",
+      ],
+    ],
+  },
+  {
+    title: "Mobile app",
+    tag: "IOS · ANDROID",
+    platforms: ["ios", "android"],
+    description: "Use when releasing to the Apple App Store or Google Play.",
+    items: [
+      [
+        "Production-signed package installs, launches, upgrades, and operates on supported OS versions and device types.",
+      ],
+      [
+        "Store listing, screenshots, icons, age/content ratings, regions, pricing, release notes, and support/privacy URLs are final.",
+      ],
+      [
+        "Store privacy and data-safety declarations match app and SDK behavior.",
+      ],
+      [
+        "Permission declarations match actual use; denied permissions leave a reasonable path forward.",
+      ],
+      [
+        "In-app purchases, subscriptions, restore flows, entitlements, and environment configuration are validated where used.",
+      ],
+      [
+        "Push notifications, app links, deferred links, extensions, and background tasks work where offered.",
+      ],
+      [
+        "Crash reporting and analytics use production configuration and collect only disclosed data.",
+      ],
+      [
+        "Review notes contain working demo access and steps; review backend services will remain available.",
+      ],
+      [
+        "TestFlight or Play testing feedback and pre-launch reports were reviewed; material issues are resolved.",
+      ],
+      [
+        "Store rollout is staged or phased where appropriate, with monitoring and stop criteria.",
+      ],
+    ],
+  },
+  {
+    title: "Desktop app",
+    tag: "DESKTOP",
+    platforms: ["desktop"],
+    description: "Use when releasing a Windows, macOS, or Linux application.",
+    items: [
+      [
+        "Installer or package is signed/notarized as required and publisher identity is verified by the OS.",
+      ],
+      [
+        "Fresh install, upgrade, uninstall, repair, and rollback work on supported OS versions and architectures.",
+      ],
+      [
+        "File associations, protocol handlers, auto-start, network prompts, and OS permissions are intentional.",
+      ],
+      [
+        "Auto-update verifies authenticity, handles interruption, and provides a safe recovery path.",
+      ],
+      [
+        "App data, logs, caches, and settings use appropriate OS locations and remain protected.",
+      ],
+      [
+        "Accessibility is checked with native screen readers, keyboard navigation, high contrast, and display scaling.",
+      ],
+      [
+        "Offline work and reconnection are checked if users may work without a network.",
+      ],
+      [
+        "System requirements, release notes, signing identity, and uninstall/support instructions are published.",
+      ],
+    ],
+  },
+  {
+    title: "Tablet & large screens",
+    tag: "TABLET",
+    platforms: ["tablet"],
+    description:
+      "Use when tablets, foldables, or resizable layouts are supported.",
+    items: [
+      [
+        "Layouts use large displays well and remain usable in portrait and landscape.",
+      ],
+      [
+        "Split view, multi-window, resizable windows, external keyboard, pointer, and stylus work where supported.",
+      ],
+      ["Foldable hinge and device posture behavior are checked if supported."],
+      [
+        "Touch targets and one-handed reach remain practical on intended device sizes.",
+      ],
+      [
+        "Store compatibility and screenshots accurately represent the tablet experience.",
+      ],
+    ],
+  },
+  {
+    title: "Release & follow-up",
+    description:
+      "Observe the rollout, capture what happened, and clean up temporary access.",
+    items: [
+      [
+        "Go/no-go confirms critical checks passed or accepted exceptions have a named owner.",
+      ],
+      [
+        "Release artifact, version, and rollout settings are double-checked before publishing.",
+      ],
+      [
+        "Support and stakeholders have release notes or internal communication as appropriate.",
+      ],
+      [
+        "Production smoke tests pass after rollout, including sign-in and key user journeys.",
+      ],
+      [
+        "Errors, crashes, latency, resource use, core metrics, and support reports are watched during the observation window.",
+      ],
+      [
+        "Stop conditions trigger a pause, rollback, or mitigation with a named decision maker.",
+      ],
+      ["Customer reports and incidents are triaged and communicated."],
+      ["Outcome, exceptions, incidents, and follow-up work are recorded."],
+      [
+        "Temporary flags, access grants, test data, and credentials are removed or rotated when no longer needed.",
+      ],
+    ],
+  },
 ];
 
 const STORAGE_KEY = "release-checklist-v1";
 const PROJECTS_KEY = "release-checklist-projects-v1";
 const ACTIVE_PROJECT_KEY = "release-checklist-active-project-v1";
-const checklist = document.querySelector("#checklist");
-const nav = document.querySelector("#section-nav");
-const fields = ["product", "version", "owner", "decision", "decision-maker", "release-window", "exceptions"];
-const unsavedProjects=new Set();
-let websiteScanServiceReady=false;
-let websiteHealthCheckId=0;
-
-function loadState(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{checks:{},fields:{}}}catch{return{checks:{},fields:{}}}}
-function blankState(){return{platforms:[],checks:{},fields:{}}}
-function loadProjects(){try{const store=JSON.parse(localStorage.getItem(PROJECTS_KEY));if(store&&Array.isArray(store.projects)&&store.projects.length)return store.projects}catch{}const old=loadState();const migrated={...blankState(),...old,platforms:Array.isArray(old.platforms)?old.platforms:[]};return[{id:makeId(),name:migrated.fields?.product||"My first project",updatedAt:new Date().toISOString(),data:migrated}]}
-function makeId(){return globalThis.crypto?.randomUUID?.()||`project-${Date.now()}-${Math.random().toString(16).slice(2)}`}
-const projects=loadProjects();projects.forEach(project=>{project.data=sanitizeWebsiteFields(project.data)});let activeProjectId=(()=>{try{const id=localStorage.getItem(ACTIVE_PROJECT_KEY);return projects.some(project=>project.id===id)?id:projects[0].id}catch{return projects[0].id}})();let state=projects.find(project=>project.id===activeProjectId).data;state={...blankState(),...state,platforms:Array.isArray(state.platforms)?state.platforms:[],checks:state.checks||{},fields:state.fields||{}};projects.find(project=>project.id===activeProjectId).data=state;
-function copyProjectData(data){return JSON.parse(JSON.stringify(data??{}))}
-function sameValue(left,right){return JSON.stringify(left)===JSON.stringify(right)}
-function mergeProjectData(base,local,remote){const merged={...remote};const targetChanged=!sameValue(local?.websiteUrl,base?.websiteUrl)||!sameValue(remote?.websiteUrl,base?.websiteUrl);const scanKeys=["websiteUrl","websiteRequestId","websiteScan","websiteReport"];const localScanChanged=scanKeys.some(key=>!sameValue(local?.[key],base?.[key]));const remoteScanChanged=scanKeys.some(key=>!sameValue(remote?.[key],base?.[key]));const localTargetChanged=!sameValue(local?.websiteUrl,base?.websiteUrl);if(localTargetChanged||(localScanChanged&&!remoteScanChanged)){for(const key of scanKeys){if(Object.prototype.hasOwnProperty.call(local||{},key))merged[key]=local[key];else delete merged[key]}}const scanKeySet=new Set(scanKeys);for(const key of new Set([...Object.keys(base||{}),...Object.keys(local||{})])){if(scanKeySet.has(key))continue;if(key==="checks"||key==="fields"){const basePart=base?.[key]||{},localPart=local?.[key]||{},mergedPart={...(remote?.[key]||{})};for(const itemKey of new Set([...Object.keys(basePart),...Object.keys(localPart)])){if(sameValue(localPart[itemKey],basePart[itemKey]))continue;if(Object.prototype.hasOwnProperty.call(localPart,itemKey))mergedPart[itemKey]=localPart[itemKey];else delete mergedPart[itemKey]}merged[key]=mergedPart;continue}if(!sameValue(local?.[key],base?.[key])){if(Object.prototype.hasOwnProperty.call(local||{},key))merged[key]=local[key];else delete merged[key]}}if(targetChanged){const websiteIndex=sections.findIndex(section=>section.title==="Website");merged.checks={...(merged.checks||{})};for(let index=0;index<sections[websiteIndex].items.length;index++){const checkKey=`${websiteIndex}-${index}`,winner=localTargetChanged?local?.checks:remote?.checks;if(Object.prototype.hasOwnProperty.call(winner||{},checkKey))merged.checks[checkKey]=winner[checkKey];else delete merged.checks[checkKey]}}return merged}
-const projectSnapshots=new Map(projects.map(project=>[project.id,{data:copyProjectData(project.data),updatedAt:project.updatedAt}]));
-function persistProjects(projectId=activeProjectId,replace=false){const project=projects.find(item=>item.id===projectId);project.data=sanitizeWebsiteFields(project.data);let merged=projects;try{const stored=JSON.parse(localStorage.getItem(PROJECTS_KEY));if(Array.isArray(stored?.projects)){merged=stored.projects.slice();const index=merged.findIndex(item=>item.id===projectId);if(index>=0){const remote=merged[index],snapshot=projectSnapshots.get(projectId);if(snapshot&&remote.updatedAt!==snapshot.updatedAt&&!replace)project.data=mergeProjectData(snapshot.data,project.data,remote.data);project.updatedAt=new Date().toISOString();merged[index]=project}else merged.push(project)}}catch{}localStorage.setItem(PROJECTS_KEY,JSON.stringify({version:1,projects:merged}));projectSnapshots.set(projectId,{data:copyProjectData(project.data),updatedAt:project.updatedAt});if(projectId===activeProjectId)state=project.data}
-function saveProject(projectId,data){const project=projects.find(item=>item.id===projectId);if(!project)return;project.data=data;project.updatedAt=new Date().toISOString();try{persistProjects(projectId);unsavedProjects.delete(projectId)}catch{unsavedProjects.add(projectId);if(projectId===activeProjectId){window.clearTimeout(saveState.timer);document.querySelector("#saved-status").textContent="Not saved · browser storage unavailable"}}}
-function saveState(){const status=document.querySelector("#saved-status");const project=projects.find(item=>item.id===activeProjectId);project.data=state;project.updatedAt=new Date().toISOString();try{persistProjects();state=project.data;unsavedProjects.delete(activeProjectId);window.clearTimeout(saveState.timer);status.textContent="Saved just now";saveState.timer=window.setTimeout(()=>status.textContent="Saved in this browser",1200);return state}catch{unsavedProjects.add(activeProjectId);window.clearTimeout(saveState.timer);status.textContent="Not saved · browser storage unavailable";return null}}
-try{if(!localStorage.getItem(PROJECTS_KEY))persistProjects()}catch{unsavedProjects.add(activeProjectId);document.querySelector("#saved-status").textContent="Not saved · browser storage unavailable"}
-
-function refreshProjectPicker(){const picker=document.querySelector("#project-select");picker.replaceChildren(...projects.map(project=>{const option=document.createElement("option");option.value=project.id;option.textContent=project.name;option.selected=project.id===activeProjectId;return option}))}
-function restoreActiveProject(){const project=projects.find(item=>item.id===activeProjectId);state={...blankState(),...project.data,platforms:Array.isArray(project.data.platforms)?project.data.platforms:[],checks:project.data.checks||{},fields:project.data.fields||{}};project.data=state;fields.forEach(id=>{const element=document.getElementById(id);if(element)element.value=state.fields[id]||""});document.querySelectorAll(".type-option input").forEach(input=>input.checked=state.platforms.includes(input.value));document.querySelectorAll("[data-check]").forEach(box=>{box.checked=Boolean(state.checks[box.dataset.check]);box.closest(".check-row").classList.toggle("is-checked",box.checked)});updateVisibility();wireWebsiteScanner();window.clearTimeout(saveState.timer);document.querySelector("#saved-status").textContent=unsavedProjects.has(activeProjectId)?"Not saved · browser storage unavailable":"Saved in this browser"}
-
-refreshProjectPicker();document.querySelector("#project-select").addEventListener("change",event=>{activeProjectId=event.target.value;restoreActiveProject();try{localStorage.setItem(ACTIVE_PROJECT_KEY,activeProjectId)}catch{}});
-window.addEventListener("storage",event=>{if(event.key!==PROJECTS_KEY||!event.newValue)return;try{const incoming=JSON.parse(event.newValue);if(!Array.isArray(incoming.projects))return;let activeChanged=false;incoming.projects.forEach(remote=>{const safeRemote={...remote,data:sanitizeWebsiteFields(remote.data)};const index=projects.findIndex(local=>local.id===safeRemote.id);if(index<0){projects.push(safeRemote);projectSnapshots.set(safeRemote.id,{data:copyProjectData(safeRemote.data),updatedAt:safeRemote.updatedAt})}else if(!unsavedProjects.has(safeRemote.id)&&typeof safeRemote.updatedAt==="string"&&safeRemote.updatedAt>projects[index].updatedAt){projects[index]=safeRemote;projectSnapshots.set(safeRemote.id,{data:copyProjectData(safeRemote.data),updatedAt:safeRemote.updatedAt});if(safeRemote.id===activeProjectId)activeChanged=true}});refreshProjectPicker();if(activeChanged){const focusedId=document.activeElement?.id;const focusedSelection=focusedId&&typeof document.activeElement.selectionStart==="number"?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;restoreActiveProject();renderChecklist();if(focusedId){const replacement=document.getElementById(focusedId);replacement?.focus();if(focusedSelection&&typeof replacement?.setSelectionRange==="function")replacement.setSelectionRange(...focusedSelection)}window.clearTimeout(saveState.timer);document.querySelector("#saved-status").textContent="Updated in another tab"}}catch{}});
-const projectDialog=document.querySelector("#project-dialog");document.querySelector("#new-project").addEventListener("click",()=>{document.querySelector("#project-name").value="";projectDialog.showModal();document.querySelector("#project-name").focus()});document.querySelector("#cancel-project").addEventListener("click",()=>projectDialog.close());document.querySelector("#confirm-project").addEventListener("click",()=>{const name=document.querySelector("#project-name").value.trim();if(!name){document.querySelector("#project-name").focus();return}const project={id:makeId(),name,updatedAt:new Date().toISOString(),data:blankState()};projects.push(project);activeProjectId=project.id;try{localStorage.setItem(ACTIVE_PROJECT_KEY,activeProjectId)}catch{}refreshProjectPicker();restoreActiveProject();saveState();projectDialog.close()});document.querySelector("#project-name").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.querySelector("#confirm-project").click()}});
-
-function sanitizeWebsiteFields(data){const safe={...blankState(),...(data&&typeof data==="object"&&!Array.isArray(data)?data:{})};if(hasEmbeddedCredentials(safe.websiteUrl))safe.websiteUrl="";if(hasEmbeddedCredentials(safe.websiteReport?.requested_url)||hasEmbeddedCredentials(safe.websiteReport?.final_url))safe.websiteReport=null;return safe}
-function hasEmbeddedCredentials(value){if(typeof value!=="string")return false;if(/^(?:https?:)?\/\/[^/?#]*@/i.test(value)||/^https?:[^/?#]*@/i.test(value))return true;try{const parsed=new URL(value);return Boolean(parsed.username||parsed.password)}catch{return false}}
-function containsCredentialUrl(value){if(typeof value!=="string")return false;return(value.match(/https?:\/\/[^\s"'<>]+/gi)||[]).some(hasEmbeddedCredentials)}
-function hasQueryString(value){try{return Boolean(new URL(value).search)}catch{return false}}
-function hasSensitiveUrlSuffix(value){if(typeof value==="string"&&/[?#]/.test(value))return true;try{const url=new URL(value);return Boolean(url.search||url.hash)}catch{return false}}
-function containsUrlQuery(value){if(typeof value==="string"){const urls=value.match(/https?:\/\/[^\s"'<>]+/gi)||[];return urls.some(hasSensitiveUrlSuffix)}if(Array.isArray(value))return value.some(containsUrlQuery);if(value&&typeof value==="object")return Object.values(value).some(containsUrlQuery);return false}
-function isHttpUrl(value){if(typeof value!=="string"||value.length>2048||!/^https?:\/\//i.test(value))return false;try{const parsed=new URL(value);return ["http:","https:"].includes(parsed.protocol)&&Boolean(parsed.hostname)&&!parsed.username&&!parsed.password}catch{return false}}
-function scanTargetKey(value){try{const url=new URL(value);url.username="";url.password="";return url.href}catch{return null}}
-function stripQuery(value){try{const url=new URL(value);url.search="";url.hash="";return url.href}catch{return value}}
-function sameWebsiteTarget(left,right){const a=scanTargetKey(left),b=scanTargetKey(right);return a!==null&&a===b}
-function samePageTarget(left,right){try{const a=new URL(left),b=new URL(right);a.username=b.username="";a.password=b.password="";return a.href===b.href}catch{return left===right}}
-function normalizeReport(report){if(report==null)return null;if(!report||typeof report!=="object"||!Array.isArray(report.checks)||report.checks.length>30||!isHttpUrl(report.requested_url)||!isHttpUrl(report.final_url)||(report.target_url!=null&&!isHttpUrl(report.target_url)))throw new Error("Unsupported checklist project file.");const statuses=new Set(["pass","fail","warning","manual","needs_attention"]);const checks=report.checks.map(item=>{if(!item||typeof item!=="object"||typeof item.label!=="string"||typeof item.details!=="string"||!statuses.has(item.status)||item.label.length>160||item.details.length>32768||containsCredentialUrl(item.label)||containsCredentialUrl(item.details)||(item.evidence!=null&&typeof item.evidence!=="string")||(typeof item.evidence==="string"&&containsCredentialUrl(item.evidence))||(item.guide_url!=null&&!isHttpUrl(item.guide_url)))throw new Error("Unsupported checklist project file.");return{key:typeof item.key==="string"?item.key.slice(0,100):"",label:item.label,details:item.details,status:item.status,evidence:typeof item.evidence==="string"?item.evidence.slice(0,32768):null,guide_url:isHttpUrl(item.guide_url)?item.guide_url:null}});return{requested_url:stripQuery(report.requested_url),final_url:stripQuery(report.final_url),...(typeof report.target_url==="string"?{target_url:report.target_url}:{}),requested_url_redacted:report.requested_url_redacted===true,final_url_redacted:report.final_url_redacted===true,checked_at_unix:Number.isFinite(Number(report.checked_at_unix))?Number(report.checked_at_unix):null,checks,historical:report.historical===true}}
-function normalizeProjectData(data){if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Unsupported checklist project file.");const validPlatforms=new Set(["website","ios","android","desktop","tablet"]);if(!Array.isArray(data.platforms)||data.platforms.some(value=>!validPlatforms.has(value)))throw new Error("Unsupported checklist project file.");const allowedChecks=new Set(sections.flatMap((section,si)=>section.items.map((_,ii)=>`${si}-${ii}`)));if(!data.checks||typeof data.checks!=="object"||Array.isArray(data.checks)||Object.entries(data.checks).some(([key,value])=>!allowedChecks.has(key)||typeof value!=="boolean"))throw new Error("Unsupported checklist project file.");if(data.fields!=null&&(!data.fields||typeof data.fields!=="object"||Array.isArray(data.fields)||Object.values(data.fields).some(value=>typeof value!=="string")))throw new Error("Unsupported checklist project file.");if(data.websiteUrl!=null&&(typeof data.websiteUrl!=="string"||data.websiteUrl.length>2048||hasEmbeddedCredentials(data.websiteUrl)||data.websiteUrl!==""&&!isHttpUrl(data.websiteUrl)))throw new Error("Imported website URLs must be valid HTTP or HTTPS addresses without credentials.");const websiteUrl=typeof data.websiteUrl==="string"?data.websiteUrl:"";let websiteReport=normalizeReport(data.websiteReport);const reportMismatch=Boolean(websiteReport&&(!websiteReport.target_url||scanTargetKey(websiteReport.target_url)!==scanTargetKey(websiteUrl)||scanTargetKey(stripQuery(websiteReport.target_url))!==scanTargetKey(websiteReport.requested_url)));if(reportMismatch)websiteReport=null;const checks={...data.checks};if(reportMismatch){const websiteIndex=sections.findIndex(section=>section.title==="Website");sections[websiteIndex].items.forEach((_,index)=>delete checks[`${websiteIndex}-${index}`])}return{...sanitizeWebsiteFields({...blankState(),platforms:data.platforms,checks,fields:data.fields||{},websiteUrl,websiteReport,websiteScan:null}),websiteScan:null}}
-document.querySelector("#export-project").addEventListener("click",()=>{const project=projects.find(item=>item.id===activeProjectId);if((hasSensitiveUrlSuffix(project.data.websiteUrl)||containsUrlQuery(project.data.websiteReport))&&!window.confirm("This project includes website URLs with query strings or fragments that may contain private tokens or other secrets. The export includes the URL and scan evidence. Continue only if you are comfortable sharing it."))return;let portableData;try{portableData=normalizeProjectData(sanitizeWebsiteFields({...project.data,websiteScan:null,websiteRequestId:null}))}catch{document.querySelector("#saved-status").textContent="This project contains unsupported data and could not be exported.";return}const portable={name:project.name,data:portableData};const contents=JSON.stringify({format:"release-checklist-project",version:1,project:portable},null,2);if(new Blob([contents]).size>2*1024*1024){document.querySelector("#saved-status").textContent="Project export exceeds the 2 MiB import limit.";return}const url=URL.createObjectURL(new Blob([contents],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download=`${project.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"")||"release-project"}.json`;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)});
-document.querySelector("#import-project").addEventListener("click",()=>document.querySelector("#import-file").click());document.querySelector("#import-file").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;try{if(file.size>2*1024*1024)throw new Error("Project file is larger than 2 MiB.");const parsed=JSON.parse(await file.text());const imported=parsed?.format==="release-checklist-project"&&parsed.version===1?parsed.project:null;if(!imported||typeof imported.name!=="string"||!imported.data)throw new Error("Unsupported checklist project file.");const hadReport=Boolean(imported.data.websiteReport);const data=normalizeProjectData(imported.data);const reportOmitted=hadReport&&!data.websiteReport;if(data.websiteReport)data.websiteReport={...data.websiteReport,historical:true};const project={id:makeId(),name:imported.name.trim().slice(0,80)||"Imported project",updatedAt:new Date().toISOString(),data};projects.push(project);activeProjectId=project.id;try{localStorage.setItem(ACTIVE_PROJECT_KEY,activeProjectId)}catch{}refreshProjectPicker();restoreActiveProject();const saved=saveState();if(saved&&reportOmitted)document.querySelector("#saved-status").textContent="Imported project; scan evidence for a different URL was omitted."}catch(error){document.querySelector("#saved-status").textContent=error instanceof SyntaxError?"Could not read project file":error.message==="Project file is larger than 2 MiB."?error.message:"Unsupported project file"}finally{event.target.value=""}});
-
-const checkModes={
-  "1-3":{label:"Manual confirmation",resource:{label:"Dependabot guide",href:"https://docs.github.com/en/code-security/getting-started/dependabot-quickstart-guide"}},
-  "3-2":{label:"Manual confirmation",resource:{label:"OWASP TLS guide",href:"https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"}},
-  "4-5":{label:"Manual confirmation",resource:{label:"WCAG quick reference",href:"https://www.w3.org/WAI/WCAG22/quickref/"}},
-  "5-1":{label:"Manual confirmation",resource:{label:"Web Vitals guide",href:"https://web.dev/articles/vitals"}},
-  "5-4":{label:"Manual confirmation",resource:{label:"Sentry docs",href:"https://docs.sentry.io/"}},
-  "7-1":{label:"Manual confirmation",resource:{label:"Responsive design guide",href:"https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design"}},
-  "7-2":{label:"Partial URL scan + manual review",resource:{label:"OWASP security headers",href:"https://owasp.org/www-project-secure-headers/"}},
-  "7-3":{label:"Partial scan + content review",resource:{label:"Metadata guide",href:"https://developers.google.com/search/docs/appearance/title-link"}},
-  "7-6":{label:"Manual confirmation",resource:{label:"OWASP testing guide",href:"https://owasp.org/www-project-web-security-testing-guide/"}},
-  "8-0":{label:"Manual confirmation",resource:{label:"Apple app signing",href:"https://developer.apple.com/support/code-signing/"}},
-  "8-1":{label:"Manual confirmation",resource:{label:"Google Play release guide",href:"https://support.google.com/googleplay/android-developer/answer/9859348"}},
-  "9-0":{label:"Manual confirmation",resource:{label:"Windows app signing",href:"https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview"}},
-  "9-1":{label:"Manual confirmation",resource:{label:"Apple notarization",href:"https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution"}},
-  "10-1":{label:"Manual confirmation",resource:{label:"Android large screens",href:"https://developer.android.com/guide/topics/large-screens"}}
-};
-
-function renderChecklist(){
-  nav.innerHTML='<div class="nav-label">IN THIS CHECKLIST</div>'+sections.map((section,index)=>`<a class="nav-link" href="#section-${index}" data-section="${index}"><span class="nav-index">${String(index+1).padStart(2,"0")}</span><span>${section.title}</span><span class="nav-progress" id="nav-count-${index}">0/${section.items.length}</span></a>`).join("");
-  checklist.innerHTML=sections.map((section,sectionIndex)=>{
-    const items=section.items.map((item,itemIndex)=>{
-      const id=`${sectionIndex}-${itemIndex}`;
-      const mode=checkModes[id]||{label:"Manual confirmation"};
-      const checked=state.checks[id]?"checked":"";
-      const resource=mode.resource?`<a class="check-resource" href="${mode.resource.href}" target="_blank" rel="noopener noreferrer">${mode.resource.label} ↗</a>`:"";
-      return `<label class="check-row" for="check-${id}"><input class="check-control" id="check-${id}" type="checkbox" data-check="${id}" ${checked}><span class="check-label">${item[0]}${item[1]?`<span class="check-detail">${item[1]}</span>`:""}<span class="check-mode">${mode.label}</span></span>${resource}</label>`;
-    }).join("");
-    return `<section class="section" id="section-${sectionIndex}" data-section="${sectionIndex}"><div class="section-heading"><span class="section-index">${String(sectionIndex+1).padStart(2,"0")}</span><h2>${section.title}</h2>${section.tag?`<span class="check-tag">${section.tag}</span>`:""}<span class="section-count" id="section-count-${sectionIndex}"></span></div><p class="section-description">${section.description}</p>${items}</section>`;
-  }).join("");
-  document.querySelectorAll("[data-check]").forEach(box=>{
-    box.closest(".check-row").classList.toggle("is-checked",box.checked);
-    box.addEventListener("change",()=>{state.checks[box.dataset.check]=box.checked;box.closest(".check-row").classList.toggle("is-checked",box.checked);saveState();updateProgress()});
-  });
-  wireWebsiteScanner();
-  updateVisibility();
-  observeChecklistSections();
-}
-
-const activeScanPolls=new Set();
-let sectionObserver=null;
-function offerFreshScan(panel,projectId,scanId,message){renderScanReport(panel,null);const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;const status=currentPanel()?.querySelector("#scan-status"),button=currentPanel()?.querySelector("#scan-button");if(status)status.textContent=message;if(!button)return;button.disabled=false;button.type="button";button.textContent="Start a fresh scan";button.onclick=event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scanId)return;const input=currentPanel()?.querySelector("#website-url");runWebsiteScan(currentPanel(),input?.value.trim()||project.data.websiteUrl,projectId)}}
-function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
-function clearWebsiteConfirmations(){const sectionIndex=sections.findIndex(section=>section.title==="Website");if(sectionIndex<0)return;sections[sectionIndex].items.forEach((_,itemIndex)=>{const id=`${sectionIndex}-${itemIndex}`;delete state.checks[id];const box=document.querySelector(`[data-check="${id}"]`);if(box){box.checked=false;box.closest(".check-row").classList.remove("is-checked")}});updateProgress()}
-function wireWebsiteScanner(){
-  const panel=document.querySelector("#scan-panel");
-  if(!panel)return;
-  panel.innerHTML='<div class="scan-panel-heading"><div><span class="eyebrow">AUTOMATED CHECKS</span><h3>Check this release</h3><p>One public page scan adds findings to the relevant checklist items. Review them before confirming each item.</p></div></div><form class="scan-form" id="scan-form"><label for="website-url">WEBSITE URL<input id="website-url" name="url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" required maxlength="2048"></label><button class="scan-button" id="scan-button" type="submit">Run website checks</button></form><p class="scan-privacy">The local service stores the URL and report until their 24-hour access window expires. A cleanup job removes expired records later. Your project copy stays in this browser and exports. Do not use signed links, private URLs, or embedded credentials.</p><p class="scan-status" id="scan-status" role="status" aria-live="polite"></p><div class="scan-results" id="scan-results"></div>';
-  const projectId=activeProjectId;
-  const input=panel.querySelector("#website-url");
-  const scanButton=panel.querySelector("#scan-button");
-  input.value=state.websiteUrl||"";
-  websiteScanServiceReady=false;
-  const healthCheckId=++websiteHealthCheckId;
-  scanButton.disabled=true;
-  if(location.protocol==="file:"){
-    input.disabled=true;
-    panel.querySelector("#scan-status").textContent="Website scans need the local Laravel service. Start it with the steps in backend/README.md, then open http://127.0.0.1:8000. Export projects here and import them on that address to move browser-saved data.";
-  }else{
-    panel.querySelector("#scan-status").textContent="Checking for the release checklist scan service…";
-    fetch("/api/v1/health",{headers:{Accept:"application/json"}})
-      .then(response=>response.ok?response.json():null)
-      .then(health=>{
-        if(healthCheckId!==websiteHealthCheckId||activeProjectId!==projectId)return;
-        if(health?.service==="release-checklist-api"&&health.scan_api===true){
-          websiteScanServiceReady=true;scanButton.disabled=false;panel.querySelector("#scan-status").textContent="";
-          if(state.websiteScan?.id&&state.websiteScan?.token&&!state.websiteReport)pollWebsiteScan(panel,state.websiteScan,projectId);
-        }else panel.querySelector("#scan-status").textContent="Website scanning is available only when this app is served by its Laravel backend. See backend/README.md for the local setup.";
-      })
-      .catch(()=>{
-        if(healthCheckId!==websiteHealthCheckId||activeProjectId!==projectId)return;
-        websiteScanServiceReady=false;scanButton.disabled=true;
-        panel.querySelector("#scan-status").textContent="Website scanning is available only when this app is served by its Laravel backend. See backend/README.md for the local setup.";
-      });
-  }
-  input.addEventListener("input",()=>{
-    const project=projects.find(item=>item.id===projectId);
-    if(!project)return;
-    const candidate=input.value.trim();
-    const targetChanged=!samePageTarget(state.websiteUrl,candidate);
-    if(hasEmbeddedCredentials(candidate)){
-      input.value=state.websiteUrl||"";
-      panel.querySelector("#scan-status").textContent="Remove the username and password from this URL. The rejected value was not saved and your project was left unchanged.";
-      return;
-    }
-    if(candidate&&!isHttpUrl(candidate)){
-      panel.querySelector("#scan-status").textContent="Enter a complete HTTP or HTTPS website URL to save it.";
-      return;
-    }
-    const sectionIndex=sections.findIndex(section=>section.title==="Website");
-    const hasWebsiteConfirmations=Object.entries(state.checks).some(([key,value])=>value&&key.startsWith(`${sectionIndex}-`));
-    if(targetChanged&&hasWebsiteConfirmations&&!window.confirm("Changing the website target clears its manual confirmations. Continue?")){
-      input.value=state.websiteUrl||"";
-      return;
-    }
-    if(targetChanged&&hasWebsiteConfirmations)clearWebsiteConfirmations();
-    state.websiteUrl=candidate;
-    if(targetChanged){
-      state.websiteReport=null;state.websiteScan=null;state.websiteRequestId=makeId();saveState();renderScanReport(panel,null);
-      scanButton.disabled=!websiteScanServiceReady;scanButton.type="submit";scanButton.onclick=null;scanButton.textContent="Run website checks";
-      panel.querySelector("#scan-status").textContent=websiteScanServiceReady?"":"Website scanning is available only when this app is served by its Laravel backend. See backend/README.md for the local setup.";
-    }else saveState();
-  });
-  panel.querySelector("#scan-form").addEventListener("submit",event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(project?.data.websiteScan?.id&&project.data.websiteUrl===input.value.trim())pollWebsiteScan(panel,project.data.websiteScan,projectId);else runWebsiteScan(panel,input.value.trim(),projectId)});
-  renderScanReport(panel,state.websiteReport||null);
-}
-const observations={
-  "0-6":["owner"], "1-6":["version"], "2-0":["http_status"], "2-5":["language"],
-  "3-2":["https"], "3-4":["strict-transport-security","content-security-policy","x-content-type-options","referrer-policy"],
-  "4-2":["viewport"], "4-3":["alt"], "4-5":["language","html_title"], "4-6":["viewport"],
-  "5-0":["response_time"], "6-1":["redirects","https","cache-control"],
-  "7-0":["http_status"], "7-1":["viewport"], "7-2":["redirects","https"],
-  "7-3":["html_title","description"], "7-5":["cache-control"], "7-7":["response_time"],
-  "11-1":["version"], "11-3":["http_status"]
-};
-function refreshEvidence(report){
-  const live=document.querySelector("#scan-results")?.liveSnapshot;
-  if(!report&&live&&live.id===state.websiteScan?.id)report=live.progress;
-  const web=state.platforms.includes("website");
-  for(const [id,keys] of Object.entries(observations)){
-    const slot=document.querySelector("#check-"+id)?.closest(".check-row").querySelector(".check-mode");
-    if(!slot)continue;
-    const local=keys[0]==="owner"||keys[0]==="version";
-    slot.textContent=local?"Release details · manual review":web?"Page scan · manual review":"Manual confirmation";
-    if(local){
-      const key=keys[0];
-      slot.textContent+=state.fields[key]?.trim()?" · "+(key==="owner"?"Owner":"Version")+" entered":" · Add "+key+" above";
-    }else if(web){
-      for(const check of report?.checks||[]){
-        if(!keys.includes(check.key))continue;
-        const line=document.createElement("span");
-        line.className="observation scan-"+check.status;
-        line.textContent=(report.historical?"Imported · ":"")+check.label+" · "+check.status.replaceAll("_"," ")+" — "+check.details;
-        slot.append(line);
-      }
-    }
-  }
-}
-function showProgress(panel,scan,result){
-  const progress=result.results||{};
-  const stage=result.status==="queued"?"queued":progress.stage||"connecting";
-  const checks=progress.checks||[];
-  const messages={
-    queued:"Waiting for the queue worker",
-    connecting:"Connecting to the website",
-    redirect:"Following redirects · "+progress.hops+" received",
-    html:"Reading HTML · "+checks.length+" results available"
+function sanitizeWebsiteFields(data) {
+  const safe = {
+    ...blankState(),
+    ...(data && typeof data === "object" && !Array.isArray(data) ? data : {}),
   };
-  const seconds=Math.max(0,Math.floor((Date.now()-scan.startedAt)/1000));
-  const status=panel.querySelector("#scan-status");
-  status.textContent=messages[stage]||"Checking the page";
-  const results=panel.querySelector("#scan-results");
-  results.liveSnapshot={id:scan.id,progress};
-  if(results.dataset.stage!==stage){
-    results.dataset.stage=stage;
-    results.innerHTML=`<div class="live-stage"><progress aria-label="Scan in progress"></progress><span></span></div>
-      <div class="live-list">${checks.map(c=>`<div><strong>${escapeHtml(c.label)}</strong> · ${escapeHtml(c.status)}<br>${escapeHtml(c.details)}</div>`).join("")}</div>`;
-    refreshEvidence(progress);
+  if (hasEmbeddedCredentials(safe.websiteUrl)) safe.websiteUrl = "";
+  if (
+    hasEmbeddedCredentials(safe.websiteReport?.requested_url) ||
+    hasEmbeddedCredentials(safe.websiteReport?.final_url)
+  )
+    safe.websiteReport = null;
+  return safe;
+}
+function hasEmbeddedCredentials(value) {
+  if (typeof value !== "string") return false;
+  if (
+    /^(?:https?:)?\/\/[^/?#]*@/i.test(value) ||
+    /^https?:[^/?#]*@/i.test(value)
+  )
+    return true;
+  try {
+    const parsed = new URL(value);
+    return Boolean(parsed.username || parsed.password);
+  } catch {
+    return false;
   }
-  results.querySelector(".live-stage span").textContent=Number.isFinite(seconds)?seconds+"s elapsed":"Updating…";
 }
-function renderScanReport(panel,report){
-  const results=panel.querySelector("#scan-results");if(!results)return;
-  delete results.liveSnapshot;
-  refreshEvidence(report);
-  delete results.dataset.stage;
-  if(!report?.checks?.length){results.innerHTML="";return}
-  const reportUrl=stripQuery(isHttpUrl(report.final_url)?report.final_url:report.requested_url);const redactedUrl=report.requested_url_redacted===true||report.final_url_redacted===true||hasSensitiveUrlSuffix(report.target_url)||hasQueryString(report.target_url||report.requested_url)||hasQueryString(report.final_url);const targetMarkup=redactedUrl?`<code>${escapeHtml(reportUrl)}</code> · query redacted`:`<a href="${escapeHtml(reportUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(reportUrl)} ↗</a>`;
-  const evidenceNote=report.historical?"Imported scan evidence is historical. Run a fresh scan before relying on it.":"An automated pass is evidence for the checks listed here; it does not mark your manual release checks complete.";
-  results.innerHTML=`<details ${report.historical?"":"open"}><summary>View ${report.checks.length} results · ${report.checks.filter(c=>["warning","fail","needs_attention"].includes(c.status)).length} need attention${report.historical?" · Imported":""}</summary><div class="scan-results-heading"><h4>Scan results</h4><span>${report.checked_at_unix?new Date(Number(report.checked_at_unix)*1000).toLocaleString():"Latest run"}</span></div><p class="scan-scope">Checked ${targetMarkup}</p><div class="scan-checks">${report.checks.map(result=>`<article class="scan-result scan-${escapeHtml(result.status)}"><span class="scan-result-status">${escapeHtml(result.status.replaceAll("_"," "))}</span><div><h5>${escapeHtml(result.label)}</h5><p>${escapeHtml(result.details)}</p>${result.evidence?`<code>${escapeHtml(result.evidence)}</code>`:""}${isHttpUrl(result.guide_url)?`<a href="${escapeHtml(result.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>`:""}</div></article>`).join("")}</div><p class="scan-note">${evidenceNote}</p></details>`;
+function containsCredentialUrl(value) {
+  if (typeof value !== "string") return false;
+  return (value.match(/https?:\/\/[^\s"'<>]+/gi) || []).some(
+    hasEmbeddedCredentials,
+  );
 }
-async function runWebsiteScan(panel,url,projectId){
-  if(!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
-  const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;
-  const project=projects.find(item=>item.id===projectId);if(!project)return;
-  const button=currentPanel()?.querySelector("#scan-button"),status=currentPanel()?.querySelector("#scan-status");if(!button||!status)return;
-  let projectUrl=url;
-  try{
-    if(!isHttpUrl(url))throw new Error("Enter a complete public HTTP or HTTPS website URL.");
-    const parsed=new URL(url);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname)throw new Error("Enter a full public http or https website address.");if(parsed.username||parsed.password)throw new Error("Remove the username and password from this URL before scanning.");projectUrl=parsed.toString();if(projectUrl.length>2048)throw new Error("This project URL is longer than the 2,048-character limit after normalization.");parsed.hash="";url=parsed.toString();if(url.length>2048)throw new Error("This URL is longer than the 2,048-character scan limit after normalization.");
-  }catch(error){status.textContent=error instanceof Error?error.message:"Enter a full public http or https website address.";return}
-  if(hasSensitiveUrlSuffix(projectUrl)&&!window.confirm("This URL has a query string or fragment that may contain private tokens or other secrets. The local scan service will receive and temporarily store the query string; the fragment stays in this browser project. Continue only if this is safe."))return;
-  const targetChanged=!samePageTarget(project.data.websiteUrl,projectUrl);
-  const websiteSectionIndex=sections.findIndex(section=>section.title==="Website");
-  const hasWebsiteConfirmations=Object.entries(project.data.checks||{}).some(([key,value])=>value&&key.startsWith(`${websiteSectionIndex}-`));
-  if(targetChanged&&hasWebsiteConfirmations&&!window.confirm("Changing the website target clears its manual confirmations. Continue?")){status.textContent="The existing website target and confirmations were kept.";return}
-  if(targetChanged&&hasWebsiteConfirmations)clearWebsiteConfirmations();
-  button.type="submit";button.onclick=null;
-  const requestId=makeId();project.data.websiteRequestId=requestId;project.data.websiteUrl=projectUrl;project.data.websiteReport=null;project.data.websiteScan=null;if(activeProjectId===projectId){state=project.data;saveState();renderScanReport(currentPanel(),null)}const activeButton=currentPanel()?.querySelector("#scan-button"),activeStatus=currentPanel()?.querySelector("#scan-status");if(activeButton){activeButton.disabled=true;activeButton.textContent="Queueing checks…"}if(activeStatus)activeStatus.textContent="Sending the site check to the background queue.";
-  try{
-    const response=await fetch("/api/v1/scans",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({url})});
-    if(!response.ok)throw new Error(response.status===429?"Too many scans. Wait a minute and try again.":response.status===422?"Enter a valid public HTTP or HTTPS website URL on port 80 or 443.":"The local scan service is unavailable. Start the Laravel and Rust services, then retry.");
-    const scan=await response.json();if(!scan.id||!scan.token)throw new Error("The scan service returned an invalid response.");
-    const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteRequestId!==requestId)return;latest.data={...latest.data,websiteScan:{id:scan.id,token:scan.token,targetUrl:projectUrl,startedAt:Date.now()}};saveProject(projectId,latest.data);
-    if(activeProjectId===projectId)state=latest.data;
-    if(latest.data.websiteScan?.id===scan.id){
-      await pollWebsiteScan(currentPanel(),latest.data.websiteScan,projectId,true);
+function hasQueryString(value) {
+  try {
+    return Boolean(new URL(value).search);
+  } catch {
+    return false;
+  }
+}
+function hasSensitiveUrlSuffix(value) {
+  if (typeof value === "string" && /[?#]/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return Boolean(url.search || url.hash);
+  } catch {
+    return false;
+  }
+}
+function containsUrlQuery(value) {
+  if (typeof value === "string") {
+    const urls = value.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+    return urls.some(hasSensitiveUrlSuffix);
+  }
+  if (Array.isArray(value)) return value.some(containsUrlQuery);
+  if (value && typeof value === "object")
+    return Object.values(value).some(containsUrlQuery);
+  return false;
+}
+function isHttpUrl(value) {
+  if (
+    typeof value !== "string" ||
+    value.length > 2048 ||
+    !/^https?:\/\//i.test(value)
+  )
+    return false;
+  try {
+    const parsed = new URL(value);
+    return (
+      ["http:", "https:"].includes(parsed.protocol) &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+function scanTargetKey(value) {
+  try {
+    const url = new URL(value);
+    url.username = "";
+    url.password = "";
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+function stripQuery(value) {
+  try {
+    const url = new URL(value);
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+function sameWebsiteTarget(left, right) {
+  const a = scanTargetKey(left),
+    b = scanTargetKey(right);
+  return a !== null && a === b;
+}
+function samePageTarget(left, right) {
+  try {
+    const a = new URL(left),
+      b = new URL(right);
+    a.username = b.username = "";
+    a.password = b.password = "";
+    return a.href === b.href;
+  } catch {
+    return left === right;
+  }
+}
+function normalizeReport(report) {
+  if (report == null) return null;
+  if (
+    !report ||
+    typeof report !== "object" ||
+    !Array.isArray(report.checks) ||
+    report.checks.length > 30 ||
+    !isHttpUrl(report.requested_url) ||
+    !isHttpUrl(report.final_url) ||
+    (report.target_url != null && !isHttpUrl(report.target_url))
+  )
+    throw new Error("Unsupported checklist project file.");
+  const statuses = new Set([
+    "pass",
+    "fail",
+    "warning",
+    "manual",
+    "needs_attention",
+  ]);
+  const checks = report.checks.map((item) => {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      typeof item.label !== "string" ||
+      typeof item.details !== "string" ||
+      !statuses.has(item.status) ||
+      item.label.length > 160 ||
+      item.details.length > 32768 ||
+      containsCredentialUrl(item.label) ||
+      containsCredentialUrl(item.details) ||
+      (item.evidence != null && typeof item.evidence !== "string") ||
+      (typeof item.evidence === "string" &&
+        containsCredentialUrl(item.evidence)) ||
+      (item.guide_url != null && !isHttpUrl(item.guide_url))
+    )
+      throw new Error("Unsupported checklist project file.");
+    return {
+      key: typeof item.key === "string" ? item.key.slice(0, 100) : "",
+      label: item.label,
+      details: item.details,
+      status: item.status,
+      evidence:
+        typeof item.evidence === "string"
+          ? item.evidence.slice(0, 32768)
+          : null,
+      guide_url: isHttpUrl(item.guide_url) ? item.guide_url : null,
+    };
+  });
+  return {
+    requested_url: stripQuery(report.requested_url),
+    final_url: stripQuery(report.final_url),
+    ...(typeof report.target_url === "string"
+      ? { target_url: report.target_url }
+      : {}),
+    requested_url_redacted: report.requested_url_redacted === true,
+    final_url_redacted: report.final_url_redacted === true,
+    checked_at_unix: Number.isFinite(Number(report.checked_at_unix))
+      ? Number(report.checked_at_unix)
+      : null,
+    checks,
+    historical: report.historical === true,
+  };
+}
+function normalizeProjectData(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw new Error("Unsupported checklist project file.");
+  const validPlatforms = new Set([
+    "website",
+    "ios",
+    "android",
+    "desktop",
+    "tablet",
+  ]);
+  if (
+    !Array.isArray(data.platforms) ||
+    data.platforms.some((value) => !validPlatforms.has(value))
+  )
+    throw new Error("Unsupported checklist project file.");
+  const allowedChecks = new Set(
+    sections.flatMap((section, si) =>
+      section.items.map((_, ii) => `${si}-${ii}`),
+    ),
+  );
+  if (
+    !data.checks ||
+    typeof data.checks !== "object" ||
+    Array.isArray(data.checks) ||
+    Object.entries(data.checks).some(
+      ([key, value]) => !allowedChecks.has(key) || typeof value !== "boolean",
+    )
+  )
+    throw new Error("Unsupported checklist project file.");
+  if (
+    data.fields != null &&
+    (!data.fields ||
+      typeof data.fields !== "object" ||
+      Array.isArray(data.fields) ||
+      Object.values(data.fields).some((value) => typeof value !== "string"))
+  )
+    throw new Error("Unsupported checklist project file.");
+  if (
+    data.websiteUrl != null &&
+    (typeof data.websiteUrl !== "string" ||
+      data.websiteUrl.length > 2048 ||
+      hasEmbeddedCredentials(data.websiteUrl) ||
+      (data.websiteUrl !== "" && !isHttpUrl(data.websiteUrl)))
+  )
+    throw new Error(
+      "Imported website URLs must be valid HTTP or HTTPS addresses without credentials.",
+    );
+  const websiteUrl = typeof data.websiteUrl === "string" ? data.websiteUrl : "";
+  let websiteReport = normalizeReport(data.websiteReport);
+  const reportMismatch = Boolean(
+    websiteReport &&
+    (!websiteReport.target_url ||
+      scanTargetKey(websiteReport.target_url) !== scanTargetKey(websiteUrl) ||
+      scanTargetKey(stripQuery(websiteReport.target_url)) !==
+        scanTargetKey(websiteReport.requested_url)),
+  );
+  if (reportMismatch) websiteReport = null;
+  const checks = { ...data.checks };
+  if (reportMismatch) {
+    const websiteIndex = sections.findIndex(
+      (section) => section.title === "Website",
+    );
+    sections[websiteIndex].items.forEach(
+      (_, index) => delete checks[`${websiteIndex}-${index}`],
+    );
+  }
+  return {
+    ...sanitizeWebsiteFields({
+      ...blankState(),
+      platforms: data.platforms,
+      checks,
+      fields: data.fields || {},
+      websiteUrl,
+      websiteReport,
+      websiteScan: null,
+    }),
+    ...Object.fromEntries(
+      ["auto", "reports", "queries", "includeQuery", "expand"]
+        .filter((key) => typeof data[key] === "boolean")
+        .map((key) => [key, data[key]]),
+    ),
+    websiteScan: null,
+  };
+}
+const checkModes = {
+  "1-3": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Dependabot guide",
+      href: "https://docs.github.com/en/code-security/getting-started/dependabot-quickstart-guide",
+    },
+  },
+  "3-2": {
+    label: "Manual confirmation",
+    resource: {
+      label: "OWASP TLS guide",
+      href: "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+    },
+  },
+  "4-5": {
+    label: "Manual confirmation",
+    resource: {
+      label: "WCAG quick reference",
+      href: "https://www.w3.org/WAI/WCAG22/quickref/",
+    },
+  },
+  "5-1": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Web Vitals guide",
+      href: "https://web.dev/articles/vitals",
+    },
+  },
+  "5-4": {
+    label: "Manual confirmation",
+    resource: { label: "Sentry docs", href: "https://docs.sentry.io/" },
+  },
+  "7-1": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Responsive design guide",
+      href: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design",
+    },
+  },
+  "7-2": {
+    label: "Partial URL scan + manual review",
+    resource: {
+      label: "OWASP security headers",
+      href: "https://owasp.org/www-project-secure-headers/",
+    },
+  },
+  "7-3": {
+    label: "Partial scan + content review",
+    resource: {
+      label: "Metadata guide",
+      href: "https://developers.google.com/search/docs/appearance/title-link",
+    },
+  },
+  "7-6": {
+    label: "Manual confirmation",
+    resource: {
+      label: "OWASP testing guide",
+      href: "https://owasp.org/www-project-web-security-testing-guide/",
+    },
+  },
+  "8-0": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Apple app signing",
+      href: "https://developer.apple.com/support/code-signing/",
+    },
+  },
+  "8-1": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Google Play release guide",
+      href: "https://support.google.com/googleplay/android-developer/answer/9859348",
+    },
+  },
+  "9-0": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Windows app signing",
+      href: "https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview",
+    },
+  },
+  "9-1": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Apple notarization",
+      href: "https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution",
+    },
+  },
+  "10-1": {
+    label: "Manual confirmation",
+    resource: {
+      label: "Android large screens",
+      href: "https://developer.android.com/guide/topics/large-screens",
+    },
+  },
+};
+const observations = {
+  "0-6": ["owner"],
+  "1-6": ["version"],
+  "2-0": ["http_status"],
+  "2-5": ["language"],
+  "3-2": ["https"],
+  "3-4": [
+    "strict-transport-security",
+    "content-security-policy",
+    "x-content-type-options",
+    "referrer-policy",
+  ],
+  "4-2": ["viewport"],
+  "4-3": ["alt"],
+  "4-5": ["language", "html_title"],
+  "4-6": ["viewport"],
+  "5-0": ["response_time"],
+  "6-1": ["redirects", "https", "cache-control"],
+  "7-0": ["http_status"],
+  "7-1": ["viewport"],
+  "7-2": ["redirects", "https"],
+  "7-3": ["html_title", "description"],
+  "7-5": ["cache-control"],
+  "7-7": ["response_time"],
+  "11-1": ["version"],
+  "11-3": ["http_status"],
+};
+const icons = {
+  house:
+    '\n  <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />\n  <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />\n',
+  "square-check-big":
+    '\n  <path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344" />\n  <path d="m9 11 3 3L22 4" />\n',
+  radio:
+    '\n  <path d="M16.247 7.761a6 6 0 0 1 0 8.478" />\n  <path d="M19.075 4.933a10 10 0 0 1 0 14.134" />\n  <path d="M4.925 19.067a10 10 0 0 1 0-14.134" />\n  <path d="M7.753 16.239a6 6 0 0 1 0-8.478" />\n  <circle cx="12" cy="12" r="2" />\n',
+  settings:
+    '\n  <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />\n  <circle cx="12" cy="12" r="3" />\n',
+  orbit:
+    '\n  <path d="M20.341 6.484A10 10 0 0 1 10.266 21.85" />\n  <path d="M3.659 17.516A10 10 0 0 1 13.74 2.152" />\n  <circle cx="12" cy="12" r="3" />\n  <circle cx="19" cy="5" r="2" />\n  <circle cx="5" cy="19" r="2" />\n',
+  "chevrons-up-down":
+    '\n  <path d="m7 15 5 5 5-5" />\n  <path d="m7 9 5-5 5 5" />\n',
+  "circle-help":
+    '\n  <circle cx="12" cy="12" r="10" />\n  <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" />\n  <path d="M12 17h.01" />\n',
+  "cloud-check":
+    '\n  <path d="m17 15-5.5 5.5L9 18" />\n  <path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327" />\n',
+  globe:
+    '\n  <circle cx="12" cy="12" r="10" />\n  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />\n  <path d="M2 12h20" />\n',
+  laptop:
+    '\n  <path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" />\n  <path d="M20.054 15.987H3.946" />\n',
+  smartphone:
+    '\n  <rect x="6" y="2" width="12" height="20" rx="2" ry="2" />\n  <path d="M12 18h.01" />\n',
+  monitor:
+    '\n  <rect width="20" height="14" x="2" y="3" rx="2" />\n  <line x1="8" x2="16" y1="21" y2="21" />\n  <line x1="12" x2="12" y1="17" y2="21" />\n',
+  tablet:
+    '\n  <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />\n  <line x1="12" x2="12.01" y1="18" y2="18" />\n',
+  check: '\n  <path d="M20 6 9 17l-5-5" />\n',
+  download:
+    '\n  <path d="M12 15V3" />\n  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />\n  <path d="m7 10 5 5 5-5" />\n',
+  upload:
+    '\n  <path d="M12 3v12" />\n  <path d="m17 8-5-5-5 5" />\n  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />\n',
+  play: '\n  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />\n',
+  target:
+    '\n  <circle cx="12" cy="12" r="10" />\n  <circle cx="12" cy="12" r="6" />\n  <circle cx="12" cy="12" r="2" />\n',
+  "code-xml":
+    '\n  <path d="m18 16 4-4-4-4" />\n  <path d="m6 8-4 4 4 4" />\n  <path d="m14.5 4-5 16" />\n',
+  "flask-conical":
+    '\n  <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" />\n  <path d="M6.453 15h11.094" />\n  <path d="M8.5 2h7" />\n',
+  shield:
+    '\n  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />\n',
+  accessibility:
+    '\n  <path d="M13.76 17.5a5 5 0 0 0-6.88-6" />\n  <path d="M18 19v-5.78a1 1 0 0 0-1.196-.98L13 13" />\n  <path d="M4.24 14.5a5 5 0 0 0 6.88 6" />\n  <path d="m5 8 2.527-2.527a1 1 0 0 1 1.091-.215l4.802 2a.5.5 0 0 1 .215.753L11.14 11.5" />\n  <circle cx="16" cy="4" r="1" fill="currentColor" />\n',
+  gauge:
+    '\n  <path d="m12 14 4-4" />\n  <path d="M3.34 19a10 10 0 1 1 17.32 0" />\n',
+  server:
+    '\n  <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />\n  <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />\n  <line x1="6" x2="6.01" y1="6" y2="6" />\n  <line x1="6" x2="6.01" y1="18" y2="18" />\n',
+  rocket:
+    '\n  <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />\n  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" />\n  <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" />\n  <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" />\n',
+  "chevron-right": '\n  <path d="m9 18 6-6-6-6" />\n',
+  "chevron-down": '\n  <path d="m6 9 6 6 6-6" />\n',
+  "triangle-alert":
+    '\n  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />\n  <path d="M12 9v4" />\n  <path d="M12 17h.01" />\n',
+  hand: '\n  <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />\n  <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />\n  <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" />\n  <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />\n',
+  search:
+    '\n  <path d="m21 21-4.34-4.34" />\n  <circle cx="11" cy="11" r="8" />\n',
+  plus: '\n  <path d="M5 12h14" />\n  <path d="M12 5v14" />\n',
+  calendar:
+    '\n  <path d="M8 2v3" />\n  <path d="M16 2v3" />\n  <rect x="3" y="3" width="18" height="18" rx="2" />\n  <path d="M3 9h18" />\n',
+  clock: '\n  <circle cx="12" cy="12" r="10" />\n  <path d="M12 6v6l4 2" />\n',
+  tag: '\n  <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />\n  <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />\n',
+  "circle-check":
+    '\n  <circle cx="12" cy="12" r="10" />\n  <path d="m16 9-5.5 5.5L8 12" />\n',
+  camera:
+    '\n  <path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" />\n  <circle cx="12" cy="13" r="3" />\n',
+  activity:
+    '\n  <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />\n',
+  layers:
+    '\n  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />\n  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />\n  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />\n',
+  link: '\n  <path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" />\n  <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" />\n  <path d="m9 15 6-6" />\n',
+  pencil:
+    '\n  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />\n  <path d="m15 5 4 4" />\n',
+  "external-link":
+    '\n  <path d="M15 3h6v6" />\n  <path d="M10 14 21 3" />\n  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />\n',
+  circle: '\n  <circle cx="12" cy="12" r="10" />\n',
+  user: '\n  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />\n  <circle cx="12" cy="7" r="4" />\n',
+};
+const $ = (q) => document.querySelector(q),
+  esc = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";"),
+  icon = (k, size = 21) =>
+    `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${icons[k] || icons.check}</svg>`;
+const types = {
+    website: "Website",
+    ios: "iOS",
+    android: "Android",
+    desktop: "Desktop",
+    tablet: "Tablet",
+  },
+  pages = ["Overview", "Checklist", "Live scan", "Settings"],
+  symbols = [
+    "target",
+    "code-xml",
+    "flask-conical",
+    "shield",
+    "accessibility",
+    "gauge",
+    "server",
+    "globe",
+    "smartphone",
+    "monitor",
+    "tablet",
+    "rocket",
+  ];
+const blankState = () => ({ fields: {}, checks: {}, platforms: [] }),
+  uid = () =>
+    crypto.randomUUID?.() ??
+    Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+function read(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+let projects = [];
+try {
+  projects = JSON.parse(read(PROJECTS_KEY))?.projects || [];
+  if (!projects.length && read(STORAGE_KEY)) {
+    let data = { ...blankState(), ...JSON.parse(read(STORAGE_KEY)) };
+    projects.push({
+      name: data.fields.product || "My first project",
+      id: uid(),
+      data,
+    });
+  }
+} catch {}
+let project =
+    projects.find((p) => p.id === read(ACTIVE_PROJECT_KEY)) || projects[0],
+  state = project?.data || blankState(),
+  page = project ? 0 : 4,
+  tab = 0,
+  mode = "All",
+  category = "",
+  query = "",
+  selected = "",
+  filter = "All",
+  closed = new Set(),
+  draft,
+  settingsSnapshot,
+  noticeTimer;
+const generalValues = () => structuredClone([state.fields, state.platforms, state.websiteUrl]);
+const web = () => state.platforms.includes("website"),
+  dirty = new Set(),
+  runs = new Map(),
+  polling = new Set();
+function notify(message) {
+  $("#notice").textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => ($("#notice").textContent = ""), 4500);
+}
+function sameValue(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+function mergeProjectData(base, local, remote) {
+  const merged = { ...remote };
+  const targetChanged =
+    !sameValue(local?.websiteUrl, base?.websiteUrl) ||
+    !sameValue(remote?.websiteUrl, base?.websiteUrl);
+  const scanKeys = [
+    "websiteUrl",
+    "websiteRequestId",
+    "websiteScan",
+    "websiteReport",
+  ];
+  const localScanChanged = scanKeys.some(
+    (key) => !sameValue(local?.[key], base?.[key]),
+  );
+  const remoteScanChanged = scanKeys.some(
+    (key) => !sameValue(remote?.[key], base?.[key]),
+  );
+  const localTargetChanged = !sameValue(local?.websiteUrl, base?.websiteUrl);
+  if (localTargetChanged || (localScanChanged && !remoteScanChanged)) {
+    for (const key of scanKeys) {
+      if (Object.prototype.hasOwnProperty.call(local || {}, key))
+        merged[key] = local[key];
+      else delete merged[key];
     }
-  }catch(error){const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteRequestId!==requestId)return;if(activeProjectId===projectId){const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent=error.message||"The scan could not be started.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}}
+  }
+  const scanKeySet = new Set(scanKeys);
+  for (const key of new Set([
+    ...Object.keys(base || {}),
+    ...Object.keys(local || {}),
+  ])) {
+    if (scanKeySet.has(key)) continue;
+    if (key === "checks" || key === "fields") {
+      const basePart = base?.[key] || {},
+        localPart = local?.[key] || {},
+        mergedPart = { ...(remote?.[key] || {}) };
+      for (const itemKey of new Set([
+        ...Object.keys(basePart),
+        ...Object.keys(localPart),
+      ])) {
+        if (sameValue(localPart[itemKey], basePart[itemKey])) continue;
+        if (Object.prototype.hasOwnProperty.call(localPart, itemKey))
+          mergedPart[itemKey] = localPart[itemKey];
+        else delete mergedPart[itemKey];
+      }
+      merged[key] = mergedPart;
+      continue;
+    }
+    if (!sameValue(local?.[key], base?.[key])) {
+      if (Object.prototype.hasOwnProperty.call(local || {}, key))
+        merged[key] = local[key];
+      else delete merged[key];
+    }
+  }
+  if (targetChanged) {
+    const websiteIndex = sections.findIndex(
+      (section) => section.title === "Website",
+    );
+    merged.checks = { ...(merged.checks || {}) };
+    for (let index = 0; index < sections[websiteIndex].items.length; index++) {
+      const checkKey = `${websiteIndex}-${index}`,
+        winner = localTargetChanged ? local?.checks : remote?.checks;
+      if (Object.prototype.hasOwnProperty.call(winner || {}, checkKey))
+        merged.checks[checkKey] = winner[checkKey];
+      else delete merged.checks[checkKey];
+    }
+  }
+  return merged;
 }
-async function pollWebsiteScan(panel,scan,projectId,justQueued=false){
-  if(!justQueued&&!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
-  const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;
-  const pollId=`${projectId}:${scan.id}`;if(activeScanPolls.has(pollId)){const currentButton=currentPanel()?.querySelector("#scan-button"),currentStatus=currentPanel()?.querySelector("#scan-status");if(currentButton){currentButton.disabled=true;currentButton.textContent="Checks running…"}if(currentStatus)currentStatus.textContent="Checking scan status…";return}activeScanPolls.add(pollId);
-  const button=currentPanel()?.querySelector("#scan-button"),status=currentPanel()?.querySelector("#scan-status");if(activeProjectId===projectId&&button){button.disabled=true;button.textContent="Checks running…"}if(activeProjectId===projectId&&status)status.textContent="Checking scan status…";
-  let interruptions=0;
-  for(let attempt=0;attempt<90;attempt++){
-    if(activeProjectId!==projectId){activeScanPolls.delete(pollId);return}
-    const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
-    try{
-      let response,result;
-      try{
-        response=await fetch(`/api/v1/scans/${encodeURIComponent(scan.id)}`,{signal:AbortSignal.timeout(10000),headers:{"Accept":"application/json","Authorization":`Bearer ${scan.token}`}});
-        if(response.status>=500)throw new Error("Scan service temporarily unavailable.");
-        if(response.ok)result=await response.json();
-        interruptions=0;
-      }catch(error){
-        if(++interruptions>3)throw error;
-        if(activeProjectId===projectId&&state.websiteScan?.id===scan.id){
-          currentPanel().querySelector("#scan-status").textContent="Reconnecting to this scan…";
+
+for (const p of projects)
+  if (!p.data.websiteScan?.id) p.data.websiteScan = null;
+const baselines = new Map(projects.map((p) => [p.id, structuredClone(p)]));
+function reconcile(p, remote) {
+  const base = baselines.get(p.id);
+  if (!base || sameValue(remote, base)) return;
+  const next = mergeProjectData(base.data, p.data, remote.data);
+  if (
+    !sameValue(next.websiteScan, p.data.websiteScan) ||
+    next.websiteUrl !== p.data.websiteUrl
+  )
+    runs.delete(p.id);
+  else next.websiteScan = p.data.websiteScan;
+  Object.assign(p.data, next);
+  if (p.name === base.name) p.name = remote.name;
+  p.updatedAt = remote.updatedAt;
+  baselines.set(p.id, structuredClone(remote));
+}
+window.addEventListener("storage", (event) => {
+  if (event.key !== PROJECTS_KEY || !event.newValue) return;
+  const incoming = JSON.parse(read(PROJECTS_KEY))?.projects || [];
+  for (const remote of incoming) {
+    const p = projects.find((x) => x.id === remote.id);
+    if (!p) {
+      projects.push(remote);
+      baselines.set(remote.id, structuredClone(remote));
+      continue;
+    }
+    if (dirty.has(p.id) || (p.data.websiteScan && !p.data.websiteScan.id))
+      continue;
+    reconcile(p, remote);
+  }
+  if (
+    page !== 4 &&
+    page !== 3 &&
+    !document.activeElement.matches("input,textarea,select")
+  )
+    render();
+  if (project) resume(project);
+});
+function persist(p = project, force = false) {
+  dirty.add(p.id);
+  if (force || p.data.auto !== false)
+    try {
+      const saved =
+        JSON.parse(localStorage.getItem(PROJECTS_KEY))?.projects || [];
+      const prior = saved.find((x) => x.id === p.id);
+      if (prior) reconcile(p, prior);
+      const updatedAt = new Date().toISOString();
+      const record = structuredClone({ ...p, updatedAt });
+      if (!record.data.websiteScan?.id) record.data.websiteScan = null;
+      localStorage.setItem(
+        PROJECTS_KEY,
+        JSON.stringify({
+          version: 1,
+          projects: [...saved.filter((x) => x.id !== p.id), record],
+        }),
+      );
+      baselines.set(p.id, record);
+      p.updatedAt = updatedAt;
+      dirty.delete(p.id);
+    } catch (e) {
+      notify(e.message || "Storage unavailable");
+    }
+  statusBar();
+}
+function statusBar() {
+  if ($("#saved"))
+    $("#saved").textContent =
+      page === 4
+        ? "New release"
+        : dirty.has(project?.id)
+          ? "Unsaved · Save now"
+          : "Saved locally";
+}
+function activate(p) {
+  project = p;
+  state = p.data;
+  try {
+    localStorage.setItem(ACTIVE_PROJECT_KEY, p.id);
+  } catch {}
+  go(0);
+  resume(p);
+}
+function go(n) {
+  page = !project || n === 4 ? 4 : state.platforms.length ? n : 3;
+  tab = 0;
+  mode = filter = "All";
+  category = query = selected = "";
+  closed.clear();
+  draft = n === 4 ? blankState() : structuredClone(state);
+  if (page === 3) settingsSnapshot = generalValues();
+  render();
+  window.scrollTo(0, 0);
+}
+const groups = (data = state) =>
+  sections
+    .map((s, i) => ({ ...s, i }))
+    .filter(
+      (s) =>
+        data.platforms.length &&
+        (!s.platforms || s.platforms.some((t) => data.platforms.includes(t))),
+    );
+const rows = (data = state) =>
+  groups(data).flatMap((s) =>
+    s.items.map(([text], j) => ({
+      id: s.i + "-" + j,
+      text,
+      s,
+      auto:
+        !!observations[s.i + "-" + j] &&
+        (data.platforms.includes("website") ||
+          ["owner", "version"].includes(observations[s.i + "-" + j][0])),
+    })),
+  );
+const count = (rs) => rs.filter((r) => state.checks[r.id]).length,
+  bar = (n, total) =>
+    `<div class="bar"><i style="width:${(100 * n) / (total || 1)}%"></i></div>`;
+function render() {
+  const owner = state.fields.owner || "Local user";
+  $("aside").innerHTML =
+    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="+">＋ New release</option></select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button onclick="go(4)">${icon("plus")}New release</button></nav><div class="profile"><b>${esc(
+      owner
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase(),
+    )}</b>${esc(owner)}</div>`;
+  $("header").innerHTML =
+    `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div><button onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button><button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
+  statusBar();
+  $("#view").innerHTML = [overview, list, live, settings, () => setup(false)][
+    page
+  ]();
+  if ($("#f-url")) syncTypes();
+  if (page === 1) drawList();
+}
+function setup(edit) {
+  const d = edit ? state : blankState();
+  draft = structuredClone(d);
+  return `<form onsubmit="createRelease(event,${edit})">${edit ? "" : "<h1>New release</h1>"}<h2>What are you releasing?</h2><div class="tiles">${Object.entries(
+    types,
+  )
+    .map(
+      ([k, t], i) =>
+        `<label><input type="checkbox" name="platform" value="${k}" onchange="syncTypes()" ${d.platforms.includes(k) ? "checked" : ""}><span>${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
+    )
+    .join("")}</div>
+ <div class="split"><section><h2>Release details</h2>${[
+   ["product", "Product name"],
+   ["version", "Version"],
+   ["owner", "Release owner"],
+   ["date", "Target date"],
+   ["url", "Website URL"],
+ ]
+   .map(
+     ([key, title]) =>
+       `<label class="field" id="f-${key}" ${key === "url" && !d.platforms.includes("website") ? "hidden" : ""}>${title}<input name="${key}" type="${key === "date" ? "date" : key === "url" ? "url" : "text"}" maxlength="${key === "url" ? 2048 : 100}" value="${esc(key === "url" ? d.websiteUrl : d.fields[key])}" placeholder="${{ product: "Project name", version: "2.4", owner: "Your name", url: "https://example.com" }[key] || ""}" ${key === "product" ? "required" : ""}></label>`,
+   )
+   .join("")}
+ ${edit ? ["decision", "decision-maker", "release-window"].map((k) => `<label class="field">${k.replace("-", " ")}<input name="${k}" value="${esc(d.fields[k])}"></label>`).join("") + `<label class="field">Exceptions<textarea name="exceptions">${esc(d.fields.exceptions)}</textarea></label>` : ""}</section><section class="summary"><h2>Your checklist</h2><div class="paper">${icon("square-check-big", 84)}${icon("pencil", 68)}</div><div id="counts">${summary()}</div></section></div>
+ <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" onclick="go(0)">Cancel</button><button type="button" onclick="$(\'#import\').click()">Import JSON</button>' : ""}</footer></form>`;
+}
+function summary() {
+  let r = rows(draft),
+    auto = r.filter((x) => x.auto).length;
+  return `<h3>${r.length} checks in ${groups(draft).length} categories</h3><p>${icon("circle-check")} ${auto} assisted</p><p>${icon("hand")} ${r.length - auto} manual</p>`;
+}
+function syncTypes() {
+  draft.platforms = Array.from(
+    document.querySelectorAll(".tiles input:checked"),
+    (el) => el.value,
+  );
+  $("#counts").innerHTML = summary();
+  $("#f-url").hidden = !draft.platforms.includes("website");
+  $("#f-url input").disabled = $("#f-url").hidden;
+  if (page === 4)
+    $("#create").textContent = $("#f-url").hidden
+      ? "Create release →"
+      : "Create & scan →";
+}
+
+function valid(url) {
+  return (
+    isHttpUrl(url) &&
+    !hasEmbeddedCredentials(url) &&
+    !new URL(url).port &&
+    new URL(url).href.length <= 2048
+  );
+}
+function setTarget(d, url) {
+  if (url && !valid(url)) {
+    notify(
+      "Use a complete public HTTP or HTTPS address without credentials or custom ports.",
+    );
+    return false;
+  }
+  if (samePageTarget(d.websiteUrl || "", url)) return true;
+  const ids = Object.keys(d.checks).filter(
+    (k) => k.startsWith("7-") && d.checks[k],
+  );
+  if (
+    ids.length &&
+    !confirm("Changing the URL clears website confirmations. Continue?")
+  )
+    return false;
+  ids.forEach((k) => delete d.checks[k]);
+  d.websiteUrl = url;
+  d.websiteScan = d.websiteReport = null;
+  return true;
+}
+function createRelease(e, edit) {
+  e.preventDefault();
+  if (edit && !sameValue(settingsSnapshot, generalValues())) {
+    if (confirm("Project details changed in another tab. Discard this form and load the latest settings?")) go(3);
+    return;
+  }
+  syncTypes();
+  const data = new FormData(e.target),
+    name = data.get("product").trim();
+  if (!draft.platforms.length || !name)
+    return notify("Select a release type and enter a product name.");
+  const d = edit ? state : draft;
+  if (
+    !setTarget(
+      d,
+      draft.platforms.includes("website") ? data.get("url").trim() : "",
+    )
+  )
+    return;
+  d.platforms = draft.platforms;
+  for (let [k, v] of data)
+    if (!["platform", "url"].includes(k)) d.fields[k] = v.trim();
+  if (edit) {
+    project.name = name;
+    if (!d.websiteScan) runs.delete(project.id);
+    persist(project, true);
+    activate(project);
+  } else {
+    const p = { id: uid(), name, data: d };
+    projects.push(p);
+    persist(p, true);
+    activate(p);
+    if (web() && d.websiteUrl) start(d.websiteUrl);
+  }
+}
+function openGroup(i, id = "") {
+  go(1);
+  category = String(i);
+  selected = id;
+  $("#category").value = category;
+  drawList();
+}
+const attention = (c) =>
+  ["warning", "fail", "needs_attention"].includes(c.status);
+const findings = () =>
+  (state.websiteScan ? runs.get(project.id)?.checks : state.websiteReport?.checks) || [];
+const evidence = (r) => {
+  const keys = observations[r.id] || [];
+  const key = keys[0];
+  if (key === "owner" || key === "version") {
+    const value = state.fields[key]?.trim();
+    return [{ local: true, label: key === "owner" ? "Release owner" : "Version",
+      status: value ? "Provided" : "Missing", details: value || "Add this in General settings." }];
+  }
+  return web() ? findings().filter((c) => keys.includes(c.key)) : [];
+};
+function scanForm() {
+  return `<form class="scan" onsubmit="event.preventDefault();start(this.elements.targetUrl.value.trim())">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (state.websiteReport.historical ? "Imported · " : "Last scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form>`;
+}
+function overview() {
+  const rs = rows(),
+    n = count(rs),
+    pct = Math.round((100 * n) / rs.length) || 0,
+    issues = web() ? findings().filter(attention) : [];
+  return `<div class="title"><h1>Release overview</h1><button onclick="backup()">${icon("download")}Export</button></div>${web() ? scanForm() : ""}
+ <div class="split"><section><h2>Categories</h2>${groups()
+   .map((s) => {
+     const g = rs.filter((r) => r.s.i === s.i);
+     return `<button class="group" onclick="openGroup(${s.i})">${icon(symbols[s.i])}<b>${esc(s.title)}</b>${bar(count(g), g.length)}<span>${count(g)}/${g.length}</span>${icon("chevron-right", 17)}</button>`;
+   })
+   .join("")}</section>
+ <div><section class="score"><div class="ring" style="--pct:${pct}%"><b>${pct}%</b></div>${n} of ${rs.length} confirmed</section><section><h2>Needs attention</h2>${
+   issues
+     .map((c) => {
+       let r = rs.find((r) => evidence(r).includes(c));
+       return `<button class="issue" onclick="${r ? "openGroup(" + r.s.i + ",&quot;" + r.id + "&quot;)" : "go(2)"}">${icon("triangle-alert")}${esc(c.label)}</button>`;
+     })
+     .join("") ||
+   "<p>" +
+     (web() && !state.websiteReport
+       ? "Run a scan to see findings."
+       : "No automated warnings.") +
+     "</p>"
+ }<button class="issue" onclick="go(1)">${icon("hand")}${rs.length - n} checks remaining</button></section></div></div>`;
+}
+function list() {
+  const r = rows();
+  return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" oninput="query=this.value;drawList()"><select aria-label="Category" id="category" onchange="category=this.value;drawList()"><option value="">All categories</option>${groups()
+    .map((s) => `<option value="${s.i}">${s.title}</option>`)
+    .join(
+      "",
+    )}</select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" onclick="mode=mode===this.dataset.mode?'All':this.dataset.mode;drawList()">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
+}
+function drawList() {
+  const rs = rows(),
+    visible = rs.filter(
+      (r) =>
+        (!category || String(r.s.i) === category) &&
+        (mode === "All" || r.auto === (mode === "Automated")) &&
+        r.text.toLowerCase().includes(query.toLowerCase()),
+    );
+  $("#progress").innerHTML =
+    count(rs) + " / " + rs.length + " confirmed" + bar(count(rs), rs.length);
+  document
+    .querySelectorAll("[data-mode]")
+    .forEach((b) => b.classList.toggle("active", mode === b.dataset.mode));
+  let current = visible.find((r) => r.id === selected) || visible[0];
+  selected = current?.id;
+  $("#items").innerHTML =
+    groups()
+      .map((s) => {
+        const g = visible.filter((r) => r.s.i === s.i);
+        if (!g.length) return "";
+        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map((r) => `<div class="row ${selected === r.id ? "chosen" : ""}"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${state.checks[r.id] ? "checked" : ""} onchange="toggleCheck('${r.id}')"><button onclick="selected='${r.id}';drawList();if(innerWidth<=980)document.getElementById('detail').scrollIntoView()">${esc(r.id === "5-4" ? "Set up error monitoring" : r.text)}<small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${r.auto ? "Scan + review" : "Manual"}</small>⋯</button></div>`).join("")}</section>`;
+      })
+      .join("") || "No checks match your filters.";
+  const r = current,
+    tool = checkModes[selected]?.resource;
+  $("#detail").innerHTML = !r
+    ? "Choose a check"
+    : `<h2>${r.id === "5-4" ? "Set up error monitoring" : r.s.title}</h2><small>${icon(r.auto ? "monitor" : "hand", 16)}${r.auto ? "Scan + review" : "Manual"}</small><p>${esc(r.text)}</p>
+ ${evidence(r)
+   .map(
+     (c) =>
+       `<p class="hint">${!c.local && state.websiteReport?.historical ? "Imported · " : ""}${esc(c.label)} · ${esc(c.status)}<br>${esc(c.details)}</p>`,
+   )
+   .join("")}
+ ${r.id === "5-4" ? "<h3>Steps</h3><ol><li>Connect your app to an error monitoring service.</li><li>Trigger a test error and verify the team receives an alert.</li></ol>" : ""}
+ ${tool ? `<h3>Recommended tool</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${r.id === "5-4" ? "△ Sentry · Setup guide" : tool.label} ↗</a>` : ""}
+ <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" oninput="state.fields['note-'+selected]=this.value;persist()">${esc(state.fields["note-" + selected])}</textarea><button class="primary" onclick="toggleCheck(selected)">${icon("check")}${state.checks[selected] ? "Reopen check" : "Confirm check"}</button>`;
+}
+function toggleCheck(id) {
+  state.checks[id] = !state.checks[id];
+  selected = id;
+  persist();
+  drawList();
+}
+
+function settings() {
+  return (
+    `<h1>Project settings</h1><div class="tabs">${["General", "Scanning", "Data & privacy"].map((t, i) => `<button class="${tab === i ? "on" : ""}" onclick="tab=${i};render()">${t}</button>`).join("")}</div>` +
+    (tab === 0
+      ? setup(true)
+      : `
+<div class="split"><div><section><h2>${tab === 1 ? "Website scans" : "Browser storage"}</h2>${(tab ===
+        1
+          ? [
+              [
+                "includeQuery",
+                "Include URL query strings",
+                "Send query parameters when scanning a public page.",
+              ],
+              [
+                "expand",
+                "Open results after scanning",
+                "Show the complete report automatically.",
+              ],
+            ]
+          : [
+              [
+                "auto",
+                "Save progress automatically",
+                "Save changes on this device. When off, click Save now in the header.",
+              ],
+              [
+                "reports",
+                "Include scan reports in exports",
+                "Keep historical results in JSON backups.",
+              ],
+              [
+                "queries",
+                "Include URL query strings",
+                "Include query strings and fragments in exports. Sensitive reports are omitted when off.",
+              ],
+            ]
+        )
+          .map(
+            ([k, l, h]) =>
+              `<label class="pref"><span><b>${l}</b><p>${h}</p></span><input type="checkbox" id="${k}" ${(state[k] ?? ["auto", "reports", "expand"].includes(k)) ? "checked" : ""}></label>`,
+          )
+          .join("")}</section>
+${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>` : "<p>Scans inspect one public page. Avoid private and signed URLs. Scan data expires after 24 hours.</p>"}</div>
+<section class="device"><h2>Saved on this device</h2>${icon("laptop", 108)}<p>${icon("orbit")}${esc(project.name)}</p><p>${icon("globe")}${state.platforms.map((t) => types[t]).join(", ")}</p><p>${icon("tag")}${esc(state.fields.version)}</p><p>${icon("clock")}${dirty.has(project.id) ? "Unsaved changes" : esc(new Date(project.updatedAt).toLocaleString())}</p><p class="warn">Clearing site data removes your saved projects from this browser.</p></section></div><footer><button class="primary" onclick="saveSettings()">Save changes</button></footer>`)
+  );
+}
+function saveSettings() {
+  document
+    .querySelectorAll(".pref input")
+    .forEach((el) => {
+      if (el.checked !== el.defaultChecked) state[el.id] = el.checked;
+    });
+  persist(project, true);
+  render();
+  if (!dirty.has(project.id)) notify("Settings saved");
+}
+function resetProject() {
+  if (
+    confirm("Clear checks, scan, notes and release details for this project?")
+  ) {
+    const wasDirty = dirty.has(project.id);
+    const cleared = {
+      ...blankState(),
+      platforms: state.platforms,
+      fields: { product: project.name },
+    };
+    const replacement = { ...project, data: cleared };
+    persist(replacement, true);
+    if (dirty.has(project.id)) {
+      if (!wasDirty) dirty.delete(project.id);
+      statusBar();
+      return;
+    }
+    Object.assign(project, replacement);
+    state = project.data;
+    runs.delete(project.id);
+    go(0);
+  }
+}
+function backup() {
+  const data = normalizeProjectData(state);
+  if (!state.queries && (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data.websiteReport))) {
+    data.websiteUrl = stripQuery(data.websiteUrl);
+    data.websiteReport = null;
+    for (const k of Object.keys(data.checks))
+      if (k.startsWith("7-")) delete data.checks[k];
+    notify(
+      "Export excludes URL parameters, related evidence and website confirmations.",
+    );
+  }
+  if (state.reports === false) data.websiteReport = null;
+  if (
+    (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data)) &&
+    !confirm("This file may contain private URL parameters. Export it?")
+  )
+    return;
+  const file = new Blob(
+    [
+      JSON.stringify({
+        format: "release-checklist-project",
+        version: 1,
+        project: { name: project.name, data },
+      }),
+    ],
+    { type: "application/json" },
+  );
+  if (file.size > 2097152) return notify("Export exceeds 2 MiB.");
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = "checklist.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("#import").onchange = async (e) => {
+  try {
+    let file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2097152) throw Error();
+    let j = JSON.parse(await file.text());
+    if (
+      j.format !== "release-checklist-project" ||
+      j.version !== 1 ||
+      typeof j.project.name !== "string"
+    )
+      throw Error();
+    const data = normalizeProjectData(j.project.data);
+    if (data.websiteReport) data.websiteReport.historical = true;
+    let p = { id: uid(), name: j.project.name.slice(0, 100), data };
+    projects.push(p);
+    persist(p, true);
+    activate(p);
+  } catch {
+    notify("Choose a valid checklist JSON file under 2 MiB.");
+  } finally {
+    e.target.value = "";
+  }
+};
+function live() {
+  if (!web())
+    return '<h1>Live scan</h1><p>Choose Website in General settings to check a public URL.</p><button onclick="go(3)">Project settings</button>';
+  const run = runs.get(project.id) || {},
+    busy = state.websiteScan,
+    report = busy ? null : state.websiteReport,
+    checks = findings(),
+    stage = busy
+      ? ({ queued: 0, connecting: 1, redirect: 1, html: 2 }[run.stage] ?? 0)
+      : report
+        ? 4
+        : -1;
+  const kind = (c) =>
+    attention(c) ? "Attention" : c.status === "pass" ? "Passed" : "Manual";
+  return `<div class="title"><h1>${busy ? "Scanning website" : report ? "Scan report" : "Live scan"}</h1>${busy ? '<strong id="elapsed"></strong>' : ""}</div>
+ ${busy ? `<p>${icon("link")}${esc(stripQuery(state.websiteUrl))} <button onclick="stopTracking()">Stop tracking</button></p>` : scanForm()}
+ ${run.error ? `<p class="warn">${esc(run.error)} <button onclick="retry()">Retry</button></p>` : ""}
+ ${report?.historical ? "<p>Imported report · Run a fresh scan to verify.</p>" : ""}
+ ${
+   stage < 0
+     ? "<p>Enter a public website to check its response, headers and HTML. Never submit signed or private links.</p>"
+     : `
+ <div class="bar"><i class="${busy ? "moving" : ""}" style="width:${Math.min(100, stage * 25 + 15)}%"></i></div><div class="steps">${["Queue", "Connection", "Page analysis", "Report"].map((t, i) => `<div>${i < stage ? icon("circle-check", 30) : i === stage ? '<i class="spin"></i>' : icon("circle", 30)}<b>${t}<small>${i < stage ? "Completed" : i === stage ? "In progress" : "Pending"}</small></b></div>`).join("")}</div>
+ <div class="split"><section><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
+ ${
+   checks
+     .filter((c) => filter === "All" || kind(c) === filter)
+     .map(
+       (c) =>
+         `<details><summary>${esc(c.label)}<strong class="${kind(c)}">${kind(c)}</strong></summary><p>${esc(c.details)} ${esc(c.evidence)}</p>${isHttpUrl(c.guide_url) ? `<a href="${esc(c.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>` : ""}</details>`,
+     )
+     .join("") || (busy ? "Waiting for results…" : "No matching results")
+ }</section>
+ <section><h2>Activity</h2>${(run.log || report?.activity || []).map((l) => `<p class="event">${icon("circle-check")} ${esc(l)}</p>`).join("") || "No activity recorded"}</section></div>`
+ }`;
+}
+setInterval(() => {
+  if ($("#elapsed") && state.websiteScan)
+    $("#elapsed").textContent =
+      Math.floor((Date.now() - state.websiteScan.startedAt) / 1000) + "s";
+}, 500);
+function log(run, label) {
+  run.log.unshift(new Date().toLocaleTimeString() + " · " + label);
+}
+function redraw(p) {
+  if (p === project && page === 1) {
+    const note = $("#detail textarea"),
+      focus = note === document.activeElement,
+      pos = note?.selectionStart;
+    drawList();
+    if (focus) {
+      const next = $("#detail textarea");
+      next?.focus({ preventScroll: true });
+      next?.setSelectionRange(pos, pos);
+    }
+  }
+  if (
+    p === project &&
+    (page === 2 || (page === 0 && !$("#view").contains(document.activeElement)))
+  )
+    render();
+}
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(10000),
+    cache: "no-store",
+    ...options,
+  });
+  if (!res.ok)
+    throw Object.assign(Error("Scan service returned " + res.status), {
+      code: res.status,
+    });
+  return res.json();
+}
+async function start(url) {
+  if (state.websiteScan) {
+    go(2);
+    return;
+  }
+  if (!valid(url))
+    return notify("Enter a public HTTP or HTTPS address on its standard port.");
+  if (new URL(url).search && !state.includeQuery) {
+    if (
+      !confirm(
+        "Query strings are disabled. Scan the address without parameters?",
+      )
+    )
+      return;
+    url = stripQuery(url);
+  }
+  if (
+    hasSensitiveUrlSuffix(url) &&
+    !confirm(
+      "Queries go to the scan service. Fragments stay local. Continue only with public URLs.",
+    )
+  )
+    return;
+  if (!setTarget(state, url)) return;
+  const p = project,
+    d = state,
+    run = { log: [], stage: "queued" },
+    job = { startedAt: Date.now(), targetUrl: url };
+  d.websiteScan = job;
+  runs.set(p.id, run);
+  log(run, "Submitting");
+  go(2);
+  try {
+    if (
+      location.protocol === "file:" ||
+      (await api("/api/v1/health")).service !== "release-checklist-api"
+    )
+      throw Error("Open the Laravel preview to scan.");
+    if (p.data.websiteScan !== job || !samePageTarget(p.data.websiteUrl, url)) return;
+    const target = new URL(url);
+    target.hash = "";
+    const result = await api("/api/v1/scans", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ url: target.href }),
+    });
+    if (p.data.websiteScan !== job) return;
+    if (!result.id || !result.token) throw Error("Invalid scan response");
+    Object.assign(job, { id: result.id, token: result.token });
+    log(run, "Queued");
+    persist(p);
+    redraw(p);
+    resume(p);
+  } catch (e) {
+    if (p.data.websiteScan === job) {
+      d.websiteScan = null;
+      run.error = e.message;
+      persist(p);
+      redraw(p);
+    }
+  }
+}
+function stopTracking() {
+  if (!confirm("Stop tracking this scan? The server may finish it in the background.")) return;
+  state.websiteScan = null;
+  runs.delete(project.id);
+  persist(project);
+  render();
+}
+function retry() {
+  if (state.websiteScan?.id) {
+    runs.get(project.id).error = "";
+    resume(project);
+    render();
+  } else start(state.websiteUrl);
+}
+async function resume(p) {
+  const d = p.data,
+    job = d.websiteScan;
+  if (!job?.id || polling.has(job.id)) return;
+  if (location.protocol === "file:") {
+    runs.set(p.id, {
+      error: "Open the local Laravel preview to resume scans.",
+    });
+    return;
+  }
+  polling.add(job.id);
+  const run = runs.get(p.id) || { log: [] };
+  runs.set(p.id, run);
+  let errors = 0;
+  try {
+    if ((await api("/api/v1/health")).service !== "release-checklist-api")
+      throw Error("Scan service unavailable");
+    const deadline = Date.now() + 180000;
+    while (p.data.websiteScan === job && project === p) {
+      if (Date.now() >= deadline) throw Error("Scan is taking longer than expected. Retry or stop tracking to start again.");
+      let r;
+      try {
+        r = await api("/api/v1/scans/" + encodeURIComponent(job.id), {
+          headers: {
+            Authorization: "Bearer " + job.token,
+            Accept: "application/json",
+          },
+        });
+        errors = 0;
+      } catch (e) {
+        if (p.data.websiteScan !== job) return;
+        if ([404, 410].includes(e.code)) {
+          d.websiteScan = null;
+          persist(p);
+          throw Error("Scan expired. Start another scan.");
         }
-        await new Promise(resolve=>window.setTimeout(resolve,1000*2**(interruptions-1)));
+        if (++errors > 3) throw e;
+        await new Promise((resolve) => setTimeout(resolve, 2000 * errors));
         continue;
       }
-      if(response.status===429){const retryAfter=Number(response.headers.get("Retry-After"));await new Promise(resolve=>window.setTimeout(resolve,Number.isFinite(retryAfter)&&retryAfter>0?retryAfter*1000:4000));continue}
-      if(response.status===404||response.status===410){const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteScan?.id===scan.id){latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent="This scan has expired or is no longer available. Run a fresh check.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}else saveProject(projectId,latest.data)}activeScanPolls.delete(pollId);return}
-      if(!response.ok)throw new Error("The scan could not be retrieved. It may have expired; run it again.");
-
-      const latest=projects.find(item=>item.id===projectId);
-      if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
-      if(result.id!==scan.id)throw new Error("Unexpected scan ID. Please retry.");
-      if(activeProjectId===projectId&&["queued","running"].includes(result.status)&&sameWebsiteTarget(scan.targetUrl,latest.data.websiteUrl)){
-        showProgress(currentPanel(),scan,result);
+      if (p.data.websiteScan !== job) return;
+      if (r.id !== job.id || !samePageTarget(job.targetUrl, d.websiteUrl))
+        throw Error("Scan target mismatch");
+      if (r.status === "failed") {
+        d.websiteScan = null;
+        run.checks = [];
+        persist(p);
+        throw Error(r.error || "Scan failed");
       }
-      if(result.status==="completed"){
-        if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
-        const report=result.results;
-        const validReport=result.id===scan.id&&report&&isHttpUrl(report.requested_url)&&isHttpUrl(report.final_url)&&Array.isArray(report.checks)&&report.checks.length>0&&sameWebsiteTarget(stripQuery(report.requested_url),stripQuery(scan.targetUrl||""));
-        if(!scan.targetUrl||!sameWebsiteTarget(scan.targetUrl,latest.data.websiteUrl)||!validReport){
-          latest.data={...latest.data,websiteScan:null,websiteRequestId:null};
-          if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent="The scan response did not match its saved website target. No results were saved.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}
-          else saveProject(projectId,latest.data);
-          activeScanPolls.delete(pollId);return;
-        }
-        latest.data={...latest.data,websiteReport:{...report,target_url:scan.targetUrl},websiteScan:null,websiteRequestId:null};
-        if(activeProjectId===projectId){
-          state=latest.data;const saved=saveState();renderScanReport(currentPanel(),state.websiteReport);
-          const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");
-          if(currentStatus)currentStatus.textContent=saved?"Checks complete. Review each result and confirm the manual items yourself.":"Checks complete, but browser storage is unavailable; export or copy this report before closing.";
-          if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run again"}
-        }else saveProject(projectId,latest.data);
-        activeScanPolls.delete(pollId);return;
+      if (r.status === "completed") {
+        const report = normalizeReport({
+          ...r.results,
+          target_url: job.targetUrl,
+        });
+        if (!samePageTarget(report.requested_url, stripQuery(job.targetUrl)))
+          throw Error("Scan target mismatch");
+        log(run, "Report ready");
+        report.activity = run.log;
+        d.websiteReport = report;
+        d.websiteScan = null;
+        runs.delete(p.id);
+        persist(p);
+        if (project === p && page === 2 && d.expand === false) go(0);
+        else redraw(p);
+        return;
       }
-      if(result.status==="failed"){if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent=result.error||"The scanner could not complete these checks.";if(currentButton){currentButton.disabled=false;currentButton.textContent="Run again"}}else saveProject(projectId,latest.data);activeScanPolls.delete(pollId);return}
-    }catch(error){const latest=projects.find(item=>item.id===projectId);if(activeProjectId===projectId&&latest?.data.websiteScan?.id===scan.id){offerFreshScan(currentPanel(),projectId,scan.id,error.message||"The scan status is temporarily unavailable.")}activeScanPolls.delete(pollId);return}
-    await new Promise(resolve=>window.setTimeout(resolve,2000));
+      const next = r.results?.stage || r.status;
+      if (run.stage !== next || run.hops !== r.results?.hops) {
+        run.stage = next;
+        run.hops = r.results?.hops;
+        log(
+          run,
+          {
+            connecting: "Connecting",
+            redirect: "Redirect " + run.hops,
+            html: "Reading HTML",
+            running: "Running",
+            queued: "Queued",
+          }[next] || next,
+        );
+        run.checks = r.results?.checks || [];
+        redraw(p);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  } catch (e) {
+    run.error = e.message;
+    redraw(p);
+  } finally {
+    polling.delete(job.id);
   }
-  const latest=projects.find(item=>item.id===projectId);if(activeProjectId===projectId&&latest?.data.websiteScan?.id===scan.id){offerFreshScan(currentPanel(),projectId,scan.id,"The scan is still running. You can start a fresh check if it appears stuck.")}activeScanPolls.delete(pollId);
 }
-
-function isSectionSelected(section){return !section.platforms||section.platforms.some(platform=>state.platforms.includes(platform))}
-function updateVisibility(){document.querySelector("#scan-panel").hidden=!state.platforms.includes("website");refreshEvidence(state.websiteReport);sections.forEach((section,index)=>{const visible=isSectionSelected(section);const sectionNode=document.querySelector(`#section-${index}`);const navNode=document.querySelector(`.nav-link[data-section="${index}"]`);if(sectionNode)sectionNode.hidden=!visible;if(navNode)navNode.hidden=!visible});const ready=state.platforms.length>0;document.querySelector("#choose-prompt").hidden=ready;document.querySelector("#release-meta").hidden=!ready;document.querySelector("#decision-section").hidden=!ready;nav.hidden=!ready;checklist.hidden=!ready;updateProgress()}
-
-document.querySelectorAll(".type-option input").forEach(input=>{input.checked=state.platforms.includes(input.value);input.addEventListener("change",()=>{state.platforms=[...document.querySelectorAll(".type-option input:checked")].map(option=>option.value);saveState();updateVisibility()})});
-renderChecklist();
-fields.forEach(id=>{const el=document.getElementById(id);if(el){el.value=state.fields[id]||"";el.addEventListener("input",()=>{state.fields[id]=el.value;saveState();refreshEvidence(state.websiteReport)})}});
-function updateProgress(){let total=0,done=0;sections.forEach((s,si)=>{const sectionDone=s.items.reduce((n,_,ii)=>n+(state.checks[`${si}-${ii}`]?1:0),0);document.querySelector(`#nav-count-${si}`).textContent=`${sectionDone}/${s.items.length}`;document.querySelector(`#section-count-${si}`).textContent=`${sectionDone} / ${s.items.length}`;if(isSectionSelected(s)){total+=s.items.length;done+=sectionDone}});const pct=state.platforms.length&&total?Math.round(done/total*100):0;document.querySelector("#progress-count").textContent=state.platforms.length?`${done} / ${total}`:"Choose release type";document.querySelector("#progress-percent").textContent=`${pct}%`;document.querySelector("#remaining-count").textContent=!state.platforms.length?"Selection required":done===total?"Ready for the release call":`${total-done} checks remaining`;document.querySelector("#progress-fill").style.width=`${pct}%`;document.querySelector("#progress-bar").setAttribute("aria-valuenow",pct)}
-
-function observeChecklistSections(){if(!(typeof IntersectionObserver==="function"))return;sectionObserver?.disconnect();sectionObserver=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(entry.isIntersecting){document.querySelectorAll(".nav-link").forEach(link=>link.classList.toggle("active",Number(link.dataset.section)===Number(entry.target.dataset.section)))}})},{rootMargin:"-15% 0px -70% 0px"});document.querySelectorAll(".section").forEach(section=>sectionObserver.observe(section))}
-
-const dialog=document.querySelector("#reset-dialog");document.querySelector("#reset-button").addEventListener("click",()=>dialog.showModal());document.querySelector("#cancel-reset").addEventListener("click",()=>dialog.close());document.querySelector("#confirm-reset").addEventListener("click",()=>{const project=projects.find(item=>item.id===activeProjectId),previous=state;state=blankState();project.data=state;project.updatedAt=new Date().toISOString();try{persistProjects(project.id,true);unsavedProjects.delete(project.id);restoreActiveProject();dialog.close();document.querySelector("#saved-status").textContent="Project reset"}catch{unsavedProjects.add(project.id);state=previous;project.data=previous;dialog.close();document.querySelector("#saved-status").textContent="Could not reset project"}});dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close()});
+if (project && !project.updatedAt) persist(project, true);
+go(page);
+if (project) {
+  if (!state.websiteScan?.id) state.websiteScan = null;
+  resume(project);
+}

@@ -1,77 +1,33 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f5f1">
-  <meta name="description" content="An interactive release readiness checklist for websites and desktop, mobile, and tablet apps.">
-  <title>Release checklist</title>
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <header class="topbar">
-    <a class="wordmark" href="#top" aria-label="Release checklist home"><span class="mark">R</span><span>RELEASE NOTES <i>/</i> CHECKLIST</span></a>
-    <div class="top-actions"><span class="saved-status" id="saved-status" aria-live="polite">Saved in this browser</span><button class="text-button" id="reset-button" type="button">Reset checklist</button></div>
-  </header>
-
-  <main id="top" class="shell">
-    <section class="intro" aria-labelledby="page-title">
-      <div class="eyebrow"><span class="eyebrow-line"></span> FIELD GUIDE · 01</div>
-      <h1 id="page-title">Ready for<br><em>release.</em></h1>
-      <p class="intro-copy">A practical run-through for shipping a website or app. Work through the shared release gates, then use the sections that match your platforms.</p>
-      <fieldset class="release-types">
-        <legend><span class="type-step">FIRST</span> What are you releasing?</legend>
-        <p>Choose every platform included in this release. We’ll tailor the checklist to match.</p>
-        <div class="type-options">
-          <label class="type-option"><input type="checkbox" value="website"><span>Website / web app</span></label>
-          <label class="type-option"><input type="checkbox" value="ios"><span>iOS app</span></label>
-          <label class="type-option"><input type="checkbox" value="android"><span>Android app</span></label>
-          <label class="type-option"><input type="checkbox" value="desktop"><span>Desktop app</span></label>
-          <label class="type-option"><input type="checkbox" value="tablet"><span>Tablet experience</span></label>
-        </div>
-      </fieldset>
-      <div class="project-tools" aria-label="Project files">
-        <label for="project-select">PROJECT</label>
-        <select id="project-select" aria-label="Choose a saved project"></select>
-        <button class="tool-button" id="new-project" type="button">New project</button>
-        <button class="tool-button" id="export-project" type="button">Export JSON</button>
-        <button class="tool-button" id="import-project" type="button">Import JSON</button>
-        <input id="import-file" type="file" accept="application/json,.json" hidden>
-      </div>
-      <div class="scan-panel" id="scan-panel" hidden></div>
-      <div class="release-meta" id="release-meta" hidden>
-        <label>PRODUCT <input id="product" type="text" placeholder="Name this release" autocomplete="off"></label>
-        <label>VERSION <input id="version" type="text" placeholder="e.g. 2.4.0" autocomplete="off"></label>
-        <label>RELEASE OWNER <input id="owner" type="text" placeholder="Who is on point?" autocomplete="off"></label>
-      </div>
-    </section>
-
-    <aside class="progress-panel" aria-label="Release progress">
-      <div class="progress-top"><span>YOUR READINESS</span><span class="progress-count" id="progress-count">0 / 0</span></div>
-      <div class="progress-track" role="progressbar" aria-label="Checklist completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar"><span id="progress-fill"></span></div>
-      <div class="progress-bottom"><strong id="progress-percent">0%</strong><span>completed</span><span class="progress-spacer"></span><span id="remaining-count">All checks remain</span></div>
-    </aside>
-
-    <div class="workspace">
-      <div class="choose-prompt" id="choose-prompt">Select at least one release type to build your checklist.</div>
-      <nav class="section-nav" aria-label="Checklist sections" id="section-nav" hidden></nav>
-      <section class="checklist" id="checklist" aria-label="Release checks" hidden></section>
-    </div>
-
-    <section class="decision" id="decision-section" aria-labelledby="decision-title" hidden>
-      <div><span class="eyebrow">FINAL CALL</span><h2 id="decision-title">Make the call.</h2><p>Record the decision and the person accountable for it.</p></div>
-      <div class="decision-fields">
-        <label>DECISION<select id="decision"><option value="">Not decided</option><option>GO</option><option>NO-GO</option></select></label>
-        <label>DECISION MAKER<input id="decision-maker" type="text" placeholder="Name"></label>
-        <label>RELEASE WINDOW<input id="release-window" type="text" placeholder="Date and time zone"></label>
-      </div>
-      <label class="exception-field">ACCEPTED EXCEPTIONS / ROLLBACK TRIGGER<textarea id="exceptions" rows="3" placeholder="Owner, reason, expiry, and the signal that would stop or reverse rollout"></textarea></label>
-    </section>
-
-    <footer><span>Built to be adapted. Check current platform rules before each release.</span><a href="https://github.com/marktopper/checklist.marktopper.com">Sources &amp; checklist on GitHub ↗</a></footer>
-  </main>
-  <dialog id="reset-dialog" aria-labelledby="reset-title"><h2 id="reset-title">Reset this project?</h2><p>This clears checked items and release details from the selected project. Other projects stay saved.</p><div class="dialog-actions"><button class="text-button" id="cancel-reset" type="button">Keep my progress</button><button class="danger-button" id="confirm-reset" type="button">Reset project</button></div></dialog>
-  <dialog id="project-dialog" aria-labelledby="project-dialog-title"><h2 id="project-dialog-title">Create a project</h2><label class="dialog-label" for="project-name">PROJECT NAME</label><input id="project-name" class="dialog-input" type="text" placeholder="e.g. Customer portal 2.4" maxlength="80"><div class="dialog-actions"><button class="text-button" id="cancel-project" type="button">Cancel</button><button class="confirm-button" id="confirm-project" type="button">Create project</button></div></dialog>
-  <script src="app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Checklist · Release planner</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <aside></aside>
+    <main>
+      <header></header>
+      <div id="view"></div>
+    </main>
+    <input id="import" type="file" accept=".json" hidden />
+    <div id="notice" role="status"></div>
+    <dialog>
+      <h2>Using Checklist</h2>
+      <p>
+        Select one or more platforms, then create a release. Website scans
+        inspect a single public page. Never submit private or signed URLs. The
+        service retains scans for 24 hours before scheduled cleanup.
+      </p>
+      <p>
+        Choose a category to inspect results and save evidence. Only your
+        confirmations count toward release progress. Use Settings to back up
+        your projects.
+      </p>
+      <button onclick="this.closest('dialog').close()">Close</button>
+    </dialog>
+  </body>
 </html>
