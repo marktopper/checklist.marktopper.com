@@ -24,6 +24,8 @@ Browser storage is scoped to its origin. If you have an older project open as a 
 
 ## Run the services
 
+When updating an existing checkout, stop the queue worker and Rust auditor together. Start the rebuilt auditor first, then restart the worker. They exchange newline-delimited JSON progress events and must run matching versions.
+
 Use four terminals from the repository root. The shared `local-checklist-only` bearer value is for loopback development only; never use it in a hosted environment.
 
 Terminal 1, Laravel API and UI:

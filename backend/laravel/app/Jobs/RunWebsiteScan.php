@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\WebsiteScan;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -38,28 +39,58 @@ class RunWebsiteScan implements ShouldQueue
             return;
         }
 
-        $scan->update(['status' => 'running', 'error_message' => null]);
+        $scan->update(['status' => 'running', 'results' => ['stage' => 'connecting'], 'error_message' => null]);
 
         $response = $http->withToken((string) config('services.website_auditor.token'))
+            ->withOptions(['stream' => true, 'read_timeout' => 28, 'allow_redirects' => false])
             ->connectTimeout(2)
             ->timeout(28)
             ->post(rtrim((string) config('services.website_auditor.url'), '/').'/v1/scan', [
                 'url' => $scan->url,
             ]);
 
-        if ($response->status() === 400 || $response->status() === 422) {
+        if ($response->status() === 400) {
             $scan->update([
                 'status' => 'failed',
-                'error_message' => $response->status() === 400
-                    ? 'Use a public HTTP or HTTPS website on the standard port. Private and local addresses are blocked.'
-                    : 'The public website could not be reached safely. Check the URL and try again.',
+                'results' => null,
+                'error_message' => 'Use a public website URL of at most 2,048 bytes.',
             ]);
 
             return;
         }
 
         $response->throw();
-        $results = $response->json();
+        $stream = $response->toPsrResponse()->getBody();
+        $results = null;
+        while (! $stream->eof()) {
+            $line = Utils::readLine($stream, 131072);
+            if ($line === '') {
+                break;
+            }
+            $event = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+            if (isset($event['failure'])) {
+                $scan->update([
+                    'status' => 'failed',
+                    'results' => null,
+                    'error_message' => $event['failure'] === 400
+                        ? 'Use a public HTTP or HTTPS website on the standard port.'
+                        : 'The website could not be reached safely within the time limit.',
+                ]);
+
+                return;
+            }
+            if (isset($event['report'])) {
+                $results = $event['report'];
+                break;
+            }
+            if (($event['stage'] ?? '') === 'redirect') {
+                $scan->update(['results' => ['stage' => 'redirect', 'hops' => (int) $event['hops']]]);
+            } elseif (($event['stage'] ?? '') === 'html'
+                && $this->publicTarget($event['requested_url']) === $this->publicTarget($scan->url)) {
+                $this->validateChecks($event['checks'] ?? null);
+                $scan->update(['results' => ['stage' => 'html', 'checks' => $event['checks']]]);
+            }
+        }
         if (! is_array($results)
             || ! is_string($results['requested_url'] ?? null)
             || ! is_string($results['final_url'] ?? null)
@@ -74,7 +105,21 @@ class RunWebsiteScan implements ShouldQueue
             throw new UnexpectedValueException('The website auditor returned a report for a different target.');
         }
 
-        foreach ($results['checks'] as $result) {
+        $this->validateChecks($results['checks']);
+
+        $scan->update([
+            'status' => 'completed',
+            'results' => $results,
+        ]);
+    }
+
+    private function validateChecks(mixed $checks): void
+    {
+        if (! is_array($checks) || ! array_is_list($checks) || count($checks) < 1 || count($checks) > 30) {
+            throw new UnexpectedValueException('Invalid scan checks.');
+        }
+
+        foreach ($checks as $result) {
             if (! is_array($result)
                 || ! is_string($result['key'] ?? null)
                 || ! is_string($result['label'] ?? null)
@@ -85,17 +130,13 @@ class RunWebsiteScan implements ShouldQueue
                 throw new UnexpectedValueException('The website auditor returned an invalid scan check.');
             }
         }
-
-        $scan->update([
-            'status' => 'completed',
-            'results' => $results,
-        ]);
     }
 
     public function failed(?Throwable $exception): void
     {
         WebsiteScan::query()->whereKey($this->scanId)->update([
             'status' => 'failed',
+            'results' => null,
             'error_message' => 'The automated website checks could not finish. Try again later.',
         ]);
     }

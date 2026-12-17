@@ -112,7 +112,7 @@ function renderChecklist(){
 
 const activeScanPolls=new Set();
 let sectionObserver=null;
-function offerFreshScan(panel,projectId,scanId,message){const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;const status=currentPanel()?.querySelector("#scan-status"),button=currentPanel()?.querySelector("#scan-button");if(status)status.textContent=message;if(!button)return;button.disabled=false;button.type="button";button.textContent="Start a fresh scan";button.onclick=event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scanId)return;const input=currentPanel()?.querySelector("#website-url");runWebsiteScan(currentPanel(),input?.value.trim()||project.data.websiteUrl,projectId)}}
+function offerFreshScan(panel,projectId,scanId,message){renderScanReport(panel,null);const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;const status=currentPanel()?.querySelector("#scan-status"),button=currentPanel()?.querySelector("#scan-button");if(status)status.textContent=message;if(!button)return;button.disabled=false;button.type="button";button.textContent="Start a fresh scan";button.onclick=event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scanId)return;const input=currentPanel()?.querySelector("#website-url");runWebsiteScan(currentPanel(),input?.value.trim()||project.data.websiteUrl,projectId)}}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
 function clearWebsiteConfirmations(){const sectionIndex=sections.findIndex(section=>section.title==="Website");if(sectionIndex<0)return;sections[sectionIndex].items.forEach((_,itemIndex)=>{const id=`${sectionIndex}-${itemIndex}`;delete state.checks[id];const box=document.querySelector(`[data-check="${id}"]`);if(box){box.checked=false;box.closest(".check-row").classList.remove("is-checked")}});updateProgress()}
 function wireWebsiteScanner(){
@@ -176,7 +176,6 @@ function wireWebsiteScanner(){
   });
   panel.querySelector("#scan-form").addEventListener("submit",event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(project?.data.websiteScan?.id&&project.data.websiteUrl===input.value.trim())pollWebsiteScan(panel,project.data.websiteScan,projectId);else runWebsiteScan(panel,input.value.trim(),projectId)});
   renderScanReport(panel,state.websiteReport||null);
-  if(state.websiteScan?.id&&state.websiteScan?.token&&!state.websiteReport)pollWebsiteScan(panel,state.websiteScan,projectId);
 }
 const observations={
   "0-6":["owner"], "1-6":["version"], "2-0":["http_status"], "2-5":["language"],
@@ -188,6 +187,8 @@ const observations={
   "11-1":["version"], "11-3":["http_status"]
 };
 function refreshEvidence(report){
+  const live=document.querySelector("#scan-results")?.liveSnapshot;
+  if(!report&&live&&live.id===state.websiteScan?.id)report=live.progress;
   const web=state.platforms.includes("website");
   for(const [id,keys] of Object.entries(observations)){
     const slot=document.querySelector("#check-"+id)?.closest(".check-row").querySelector(".check-mode");
@@ -208,13 +209,38 @@ function refreshEvidence(report){
     }
   }
 }
+function showProgress(panel,scan,result){
+  const progress=result.results||{};
+  const stage=result.status==="queued"?"queued":progress.stage||"connecting";
+  const checks=progress.checks||[];
+  const messages={
+    queued:"Waiting for the queue worker",
+    connecting:"Connecting to the website",
+    redirect:"Following redirects · "+progress.hops+" received",
+    html:"Reading HTML · "+checks.length+" results available"
+  };
+  const seconds=Math.max(0,Math.floor((Date.now()-scan.startedAt)/1000));
+  const status=panel.querySelector("#scan-status");
+  status.textContent=messages[stage]||"Checking the page";
+  const results=panel.querySelector("#scan-results");
+  results.liveSnapshot={id:scan.id,progress};
+  if(results.dataset.stage!==stage){
+    results.dataset.stage=stage;
+    results.innerHTML=`<div class="live-stage"><progress aria-label="Scan in progress"></progress><span></span></div>
+      <div class="live-list">${checks.map(c=>`<div><strong>${escapeHtml(c.label)}</strong> · ${escapeHtml(c.status)}<br>${escapeHtml(c.details)}</div>`).join("")}</div>`;
+    refreshEvidence(progress);
+  }
+  results.querySelector(".live-stage span").textContent=Number.isFinite(seconds)?seconds+"s elapsed":"Updating…";
+}
 function renderScanReport(panel,report){
-  refreshEvidence(report);
   const results=panel.querySelector("#scan-results");if(!results)return;
+  delete results.liveSnapshot;
+  refreshEvidence(report);
+  delete results.dataset.stage;
   if(!report?.checks?.length){results.innerHTML="";return}
   const reportUrl=stripQuery(isHttpUrl(report.final_url)?report.final_url:report.requested_url);const redactedUrl=report.requested_url_redacted===true||report.final_url_redacted===true||hasSensitiveUrlSuffix(report.target_url)||hasQueryString(report.target_url||report.requested_url)||hasQueryString(report.final_url);const targetMarkup=redactedUrl?`<code>${escapeHtml(reportUrl)}</code> · query redacted`:`<a href="${escapeHtml(reportUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(reportUrl)} ↗</a>`;
   const evidenceNote=report.historical?"Imported scan evidence is historical. Run a fresh scan before relying on it.":"An automated pass is evidence for the checks listed here; it does not mark your manual release checks complete.";
-  results.innerHTML=`<details><summary>View ${report.checks.length} results · ${report.checks.filter(c=>["warning","fail","needs_attention"].includes(c.status)).length} need attention${report.historical?" · Imported":""}</summary><div class="scan-results-heading"><h4>Scan results</h4><span>${report.checked_at_unix?new Date(Number(report.checked_at_unix)*1000).toLocaleString():"Latest run"}</span></div><p class="scan-scope">Checked ${targetMarkup}</p><div class="scan-checks">${report.checks.map(result=>`<article class="scan-result scan-${escapeHtml(result.status)}"><span class="scan-result-status">${escapeHtml(result.status.replaceAll("_"," "))}</span><div><h5>${escapeHtml(result.label)}</h5><p>${escapeHtml(result.details)}</p>${result.evidence?`<code>${escapeHtml(result.evidence)}</code>`:""}${isHttpUrl(result.guide_url)?`<a href="${escapeHtml(result.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>`:""}</div></article>`).join("")}</div><p class="scan-note">${evidenceNote}</p></details>`;
+  results.innerHTML=`<details ${report.historical?"":"open"}><summary>View ${report.checks.length} results · ${report.checks.filter(c=>["warning","fail","needs_attention"].includes(c.status)).length} need attention${report.historical?" · Imported":""}</summary><div class="scan-results-heading"><h4>Scan results</h4><span>${report.checked_at_unix?new Date(Number(report.checked_at_unix)*1000).toLocaleString():"Latest run"}</span></div><p class="scan-scope">Checked ${targetMarkup}</p><div class="scan-checks">${report.checks.map(result=>`<article class="scan-result scan-${escapeHtml(result.status)}"><span class="scan-result-status">${escapeHtml(result.status.replaceAll("_"," "))}</span><div><h5>${escapeHtml(result.label)}</h5><p>${escapeHtml(result.details)}</p>${result.evidence?`<code>${escapeHtml(result.evidence)}</code>`:""}${isHttpUrl(result.guide_url)?`<a href="${escapeHtml(result.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>`:""}</div></article>`).join("")}</div><p class="scan-note">${evidenceNote}</p></details>`;
 }
 async function runWebsiteScan(panel,url,projectId){
   if(!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
@@ -238,23 +264,47 @@ async function runWebsiteScan(panel,url,projectId){
     const response=await fetch("/api/v1/scans",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({url})});
     if(!response.ok)throw new Error(response.status===429?"Too many scans. Wait a minute and try again.":response.status===422?"Enter a valid public HTTP or HTTPS website URL on port 80 or 443.":"The local scan service is unavailable. Start the Laravel and Rust services, then retry.");
     const scan=await response.json();if(!scan.id||!scan.token)throw new Error("The scan service returned an invalid response.");
-    const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteRequestId!==requestId)return;latest.data={...latest.data,websiteScan:{id:scan.id,token:scan.token,targetUrl:projectUrl}};saveProject(projectId,latest.data);if(activeProjectId===projectId){state=latest.data;await pollWebsiteScan(currentPanel(),state.websiteScan,projectId)}
+    const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteRequestId!==requestId)return;latest.data={...latest.data,websiteScan:{id:scan.id,token:scan.token,targetUrl:projectUrl,startedAt:Date.now()}};saveProject(projectId,latest.data);
+    if(activeProjectId===projectId)state=latest.data;
+    if(latest.data.websiteScan?.id===scan.id){
+      await pollWebsiteScan(currentPanel(),latest.data.websiteScan,projectId,true);
+    }
   }catch(error){const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteRequestId!==requestId)return;if(activeProjectId===projectId){const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent=error.message||"The scan could not be started.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}}
 }
-async function pollWebsiteScan(panel,scan,projectId){
-  if(!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
+async function pollWebsiteScan(panel,scan,projectId,justQueued=false){
+  if(!justQueued&&!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
   const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;
-  const pollId=`${projectId}:${scan.id}`;if(activeScanPolls.has(pollId)){const currentButton=currentPanel()?.querySelector("#scan-button"),currentStatus=currentPanel()?.querySelector("#scan-status");if(currentButton){currentButton.disabled=true;currentButton.textContent="Checks running…"}if(currentStatus)currentStatus.textContent="The queued scan is running. This usually takes a few seconds.";return}activeScanPolls.add(pollId);
-  const button=currentPanel()?.querySelector("#scan-button"),status=currentPanel()?.querySelector("#scan-status");if(button){button.disabled=true;button.textContent="Checks running…"}if(status)status.textContent="The queued scan is running. This usually takes a few seconds.";
-  for(let attempt=0;attempt<60;attempt++){
+  const pollId=`${projectId}:${scan.id}`;if(activeScanPolls.has(pollId)){const currentButton=currentPanel()?.querySelector("#scan-button"),currentStatus=currentPanel()?.querySelector("#scan-status");if(currentButton){currentButton.disabled=true;currentButton.textContent="Checks running…"}if(currentStatus)currentStatus.textContent="Checking scan status…";return}activeScanPolls.add(pollId);
+  const button=currentPanel()?.querySelector("#scan-button"),status=currentPanel()?.querySelector("#scan-status");if(activeProjectId===projectId&&button){button.disabled=true;button.textContent="Checks running…"}if(activeProjectId===projectId&&status)status.textContent="Checking scan status…";
+  let interruptions=0;
+  for(let attempt=0;attempt<90;attempt++){
+    if(activeProjectId!==projectId){activeScanPolls.delete(pollId);return}
     const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
     try{
-      const response=await fetch(`/api/v1/scans/${encodeURIComponent(scan.id)}`,{headers:{"Accept":"application/json","Authorization":`Bearer ${scan.token}`}});
+      let response,result;
+      try{
+        response=await fetch(`/api/v1/scans/${encodeURIComponent(scan.id)}`,{signal:AbortSignal.timeout(10000),headers:{"Accept":"application/json","Authorization":`Bearer ${scan.token}`}});
+        if(response.status>=500)throw new Error("Scan service temporarily unavailable.");
+        if(response.ok)result=await response.json();
+        interruptions=0;
+      }catch(error){
+        if(++interruptions>3)throw error;
+        if(activeProjectId===projectId&&state.websiteScan?.id===scan.id){
+          currentPanel().querySelector("#scan-status").textContent="Reconnecting to this scan…";
+        }
+        await new Promise(resolve=>window.setTimeout(resolve,1000*2**(interruptions-1)));
+        continue;
+      }
       if(response.status===429){const retryAfter=Number(response.headers.get("Retry-After"));await new Promise(resolve=>window.setTimeout(resolve,Number.isFinite(retryAfter)&&retryAfter>0?retryAfter*1000:4000));continue}
-      if(response.status===404||response.status===410){const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteScan?.id===scan.id){latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent="This scan has expired or is no longer available. Run a fresh check.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}else saveProject(projectId,latest.data)}activeScanPolls.delete(pollId);return}
+      if(response.status===404||response.status===410){const latest=projects.find(item=>item.id===projectId);if(latest?.data.websiteScan?.id===scan.id){latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent="This scan has expired or is no longer available. Run a fresh check.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}else saveProject(projectId,latest.data)}activeScanPolls.delete(pollId);return}
       if(!response.ok)throw new Error("The scan could not be retrieved. It may have expired; run it again.");
-      const result=await response.json();
+
       const latest=projects.find(item=>item.id===projectId);
+      if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
+      if(result.id!==scan.id)throw new Error("Unexpected scan ID. Please retry.");
+      if(activeProjectId===projectId&&["queued","running"].includes(result.status)&&sameWebsiteTarget(scan.targetUrl,latest.data.websiteUrl)){
+        showProgress(currentPanel(),scan,result);
+      }
       if(result.status==="completed"){
         if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
         const report=result.results;
@@ -274,9 +324,9 @@ async function pollWebsiteScan(panel,scan,projectId){
         }else saveProject(projectId,latest.data);
         activeScanPolls.delete(pollId);return;
       }
-      if(result.status==="failed"){if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent=result.error||"The scanner could not complete these checks.";if(currentButton){currentButton.disabled=false;currentButton.textContent="Run again"}}else saveProject(projectId,latest.data);activeScanPolls.delete(pollId);return}
+      if(result.status==="failed"){if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}latest.data={...latest.data,websiteScan:null,websiteRequestId:null};if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent=result.error||"The scanner could not complete these checks.";if(currentButton){currentButton.disabled=false;currentButton.textContent="Run again"}}else saveProject(projectId,latest.data);activeScanPolls.delete(pollId);return}
     }catch(error){const latest=projects.find(item=>item.id===projectId);if(activeProjectId===projectId&&latest?.data.websiteScan?.id===scan.id){offerFreshScan(currentPanel(),projectId,scan.id,error.message||"The scan status is temporarily unavailable.")}activeScanPolls.delete(pollId);return}
-    await new Promise(resolve=>window.setTimeout(resolve,3000));
+    await new Promise(resolve=>window.setTimeout(resolve,2000));
   }
   const latest=projects.find(item=>item.id===projectId);if(activeProjectId===projectId&&latest?.data.websiteScan?.id===scan.id){offerFreshScan(currentPanel(),projectId,scan.id,"The scan is still running. You can start a fresh check if it appears stuck.")}activeScanPolls.delete(pollId);
 }

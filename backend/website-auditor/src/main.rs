@@ -102,13 +102,26 @@ async fn scan(
             .into_response();
     }
 
-    match tokio::time::timeout(OVERALL_SCAN_TIMEOUT, inspect(request.url)).await {
-        Ok(Ok(report)) => {
-            (StatusCode::OK, Json(serde_json::to_value(report).unwrap())).into_response()
-        }
-        Ok(Err(ScanError::InvalidUrl)) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":"Use a public HTTP or HTTPS website URL on port 80 or 443."}))).into_response(),
-        Ok(Err(ScanError::Unavailable)) | Err(_) => (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({"error":"The public website could not be reached safely within the scan time limit."}))).into_response(),
-    }
+    let (tx, rx) = tokio::sync::mpsc::channel::<String>(12);
+    tokio::spawn(async move {
+        let event =
+            match tokio::time::timeout(OVERALL_SCAN_TIMEOUT, inspect(request.url, &tx)).await {
+                Ok(Ok(report)) => serde_json::json!({"report":report}),
+                Ok(Err(ScanError::InvalidUrl)) => serde_json::json!({"failure":400}),
+                _ => serde_json::json!({"failure":422}),
+            };
+        let _ = tx.send(format!("{event}\n")).await;
+    });
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv()
+            .await
+            .map(|line| (Ok::<_, std::convert::Infallible>(line), rx))
+    });
+    (
+        [(header::CONTENT_TYPE, "application/x-ndjson")],
+        axum::body::Body::from_stream(stream),
+    )
+        .into_response()
 }
 
 #[derive(Debug)]
@@ -117,7 +130,10 @@ enum ScanError {
     Unavailable,
 }
 
-async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
+async fn inspect(
+    raw_url: String,
+    progress: &tokio::sync::mpsc::Sender<String>,
+) -> Result<ScanReport, ScanError> {
     let started = Instant::now();
     let requested = parse_public_url(&raw_url)?;
     let requested_url_redacted = requested.query().is_some() || requested.fragment().is_some();
@@ -142,6 +158,8 @@ async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
                 .and_then(|value| value.to_str().ok())
                 .ok_or(ScanError::Unavailable)?;
             redirects.push(display_url(&current));
+            let event = serde_json::json!({"stage":"redirect","hops":redirects.len()});
+            let _ = progress.send(format!("{event}\n")).await;
             current = current.join(location).map_err(|_| ScanError::Unavailable)?;
             if current.as_str().len() > MAX_URL_LENGTH {
                 return Err(ScanError::Unavailable);
@@ -167,23 +185,6 @@ async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
                     .trim()
                     .eq_ignore_ascii_case("application/xhtml+xml")
         });
-    let mut body = Vec::with_capacity(32 * 1024);
-    while let Some(chunk) = response.chunk().await.map_err(|_| ScanError::Unavailable)? {
-        let remaining = MAX_BODY_BYTES.saturating_sub(body.len());
-        if remaining == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
-        if body.len() >= MAX_BODY_BYTES {
-            break;
-        }
-    }
-    let html = String::from_utf8_lossy(&body);
-    let metadata_html = if is_html {
-        extract_head_fragment(&html)
-    } else {
-        ""
-    };
     let is_https = current.scheme() == "https";
     let mut checks = vec![check(
         "http_status",
@@ -264,6 +265,25 @@ async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
         "Review how browsers and shared caches should store this page.",
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control",
     ));
+    let event = serde_json::json!({"stage":"html","checks":checks,"requested_url":requested_url});
+    let _ = progress.send(format!("{event}\n")).await;
+    let mut body = Vec::with_capacity(32 * 1024);
+    while let Some(chunk) = response.chunk().await.map_err(|_| ScanError::Unavailable)? {
+        let remaining = MAX_BODY_BYTES.saturating_sub(body.len());
+        if remaining == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        if body.len() >= MAX_BODY_BYTES {
+            break;
+        }
+    }
+    let html = String::from_utf8_lossy(&body);
+    let metadata_html = if is_html {
+        extract_head_fragment(&html)
+    } else {
+        ""
+    };
     if is_html {
         let lower = html.to_ascii_lowercase();
         let language = find_open_tag(&html, &lower, "html", 0)

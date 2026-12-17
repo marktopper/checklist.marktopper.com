@@ -23,6 +23,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('scan-create', fn (Request $request) => Limit::perMinute(5)->by('scan-create:'.$request->ip()));
-        RateLimiter::for('scan-poll', fn (Request $request) => Limit::perMinute(35)->by('scan-poll:'.$request->ip()));
+        RateLimiter::for('scan-poll', fn (Request $request) => Limit::perMinute(90)->by('scan-poll:'.$request->ip()));
     }
 }

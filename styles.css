@@ -16,3 +16,8 @@
 .check-label .check-mode{font-size:11px;color:#565951;line-height:1.55}
 .observation{display:block;font:13px/1.5 system-ui;margin-top:5px;color:#405047;overflow-wrap:anywhere}
 .observation:is(.scan-warning,.scan-fail){color:#973c20}
+
+.live-stage{display:flex;align-items:center;gap:14px;font:12px var(--mono);color:#354638}
+.live-stage progress{flex:1;min-width:0;height:9px;accent-color:var(--green)}
+.live-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;font:13px/1.45 system-ui}
+.live-list>div{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
