@@ -41,9 +41,7 @@ Before a public deployment, also enforce outbound network policy at the containe
 
 ## Projects, accounts, and sync
 
-The initial project workflow is local-first: create/select projects, save progress in browser storage, and import/export JSON backups. Browser storage writes are synchronous but the project collection is rewritten as one localStorage value; simultaneous edits from multiple tabs can race and lose changes. For reliable multi-tab or multi-device collaboration, migrate this collection to transactional IndexedDB locally or to authenticated server-side project storage. A later account tier can add Laravel authentication and server-side project sync while preserving import/export for portability. Use Laravel's first-party session authentication for the same-origin application; add Sanctum only if a separate SPA or mobile API client needs it. On account sync, scope every query and scan to the authenticated user or organization, use explicit project authorization, and provide export and deletion paths.
-
-The current UI does not yet include login, cloud project sync, collaborative sharing, or multi-user permissions.
+The [account sync guide](SYNC.md) covers setup, sign-in and data retention. The browser scopes saved workspaces and merge fingerprints by provider and stable account ID. Guest storage keeps the original keys. The cloud API uses encrypted cookies and OAuth user access tokens without Laravel user or session records. It relays the account document to the selected provider. Single-instance file locks serialize the compare-and-write step without writing project data to disk. The browser detects divergent project edits using a per-project digest and preserves both versions. JSON import and export remain available independently of sync.
 
 ## Guides, tools, advertising, and affiliate links
 
@@ -60,7 +58,6 @@ The Eupry Docker setup has Laravel/Redis workers and Horizon, but this public pr
 ## Current documentation consulted
 
 - [Laravel queues](https://laravel.com/php/docs/12.x/queues) and [Laravel Horizon](https://laravel.com/php/docs/12.x/horizon) describe background jobs and Redis-backed queue monitoring.
-- [Laravel Sanctum](https://laravel.com/php/docs/12.x/sanctum) describes first-party SPA and API authentication for a future account-sync tier.
 - [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) informed the URL-fetch boundary.
 - [reqwest ClientBuilder](https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html) documents redirect policies and pinned hostname resolution used by the scanner.
 - [Axum Router](https://docs.rs/axum/latest/axum/routing/struct.Router.html) documents the Rust service routing and state pattern.

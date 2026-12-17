@@ -1,8 +1,14 @@
 <?php
 
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
-Route::get('/', fn () => response()->file(base_path('../../index.html')));
-Route::get('/app.js', fn () => response()->file(base_path('../../app.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
-Route::get('/styles.css', fn () => response()->file(base_path('../../styles.css'), ['Content-Type' => 'text/css; charset=utf-8']));
-Route::get('/inter.woff2', fn () => response()->file(base_path('../../inter.woff2'), ['Content-Type' => 'font/woff2']));
+Route::withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, ValidateCsrfToken::class])->group(function (): void {
+    Route::get('/sync.js', fn () => response()->file(base_path('../../sync.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
+    Route::get('/', fn () => response()->file(base_path('../../index.html')));
+    Route::get('/app.js', fn () => response()->file(base_path('../../app.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
+    Route::get('/styles.css', fn () => response()->file(base_path('../../styles.css'), ['Content-Type' => 'text/css; charset=utf-8']));
+    Route::get('/inter.woff2', fn () => response()->file(base_path('../../inter.woff2'), ['Content-Type' => 'font/woff2']));
+});

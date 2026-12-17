@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 
 base = sys.argv[1]
 assert base in ("http://127.0.0.1:18137", "https://checklist.marktopper.com")
-for path in ("/", "/app.js", "/styles.css", "/inter.woff2", "/api/v1/health"):
+for path in ("/", "/app.js", "/sync.js", "/styles.css", "/inter.woff2", "/api/v1/health"):
     with urlopen(base + path, timeout=15) as result:
         assert result.status == 200 and result.read(), path
         print(path, result.status)

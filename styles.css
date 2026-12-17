@@ -171,6 +171,21 @@ button.active {
   margin-top: auto;
   padding: 2em 0.55em 0;
 }
+.storage-warning {
+  display: flex;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: #fff6df;
+  color: #70480e;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.storage-warning svg {
+  flex: none;
+  margin-top: 1px;
+}
 main {
   margin-left: var(--rail);
 }
@@ -725,7 +740,18 @@ dialog::backdrop {
     padding: 9px 0;
   }
   .profile {
-    display: none;
+    grid-column: 1;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  .profile b {
+    width: 24px;
+    height: 24px;
+  }
+  .storage-warning {
+    grid-column: 1 / -1;
+    margin: 0;
   }
   nav {
     grid-column: 1/-1;
@@ -891,5 +917,107 @@ dialog::backdrop {
   }
   .tiles {
     margin-bottom: 2vw;
+  }
+}
+
+#account {
+  margin-top: auto;
+}
+#account > button, #sync .provider {
+  width: 100%;
+  margin-top: 12px;
+  justify-content: center;
+}
+#account small, #sync small {
+  display: block;
+  color: #53617b;
+}
+#account .profile b {
+  flex: none;
+}
+#sync {
+  width: 490px;
+  max-height: 88dvh;
+  font-size: 15px;
+}
+#sync .title {
+  margin: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+#sync h2 {
+  font-size: 1.4em;
+  margin: 0;
+}
+#sync .title button {
+  padding: 3px 11px;
+  font-size: 1.3em;
+}
+#sync .provider {
+  display: block;
+  text-align: left;
+  padding: 13px 16px;
+}
+#sync .provider:not(:disabled):hover {
+  border-color: var(--blue);
+  background: #f0f4fc;
+}
+#sync .fine, .sync-state {
+  color: #475777;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sync-state {
+  margin-top: 10px;
+}
+#sync .sync-state {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f0f4fc;
+}
+.sync-error {
+  color: #953d0e;
+}
+#sync fieldset {
+  margin: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px 16px;
+  min-width: 0;
+}
+#sync legend {
+  font-weight: 700;
+}
+#sync label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 12px;
+}
+#sync .sync-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+@media (max-width: 760px) {
+  #account {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+  }
+  #account > button {
+    grid-area: 1 / 2;
+    font-size: 13px;
+    margin: 0;
+  }
+  #account .sync-state {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  #sync {
+    padding: 20px;
   }
 }

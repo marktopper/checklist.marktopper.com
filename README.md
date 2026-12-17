@@ -4,6 +4,8 @@ A practical, reusable checklist for releasing websites and desktop, mobile, and 
 
 ## Interactive release planner
 
+**Guest** stores projects only in this browser. With [optional Google Drive or GitHub sync](SYNC.md), sign in and choose which Guest projects to copy. Each provider has a separate workspace. The original Guest copies stay on this device.
+
 Open [`index.html`](index.html) for the interactive version. Choose the release type first, then work through the sections that apply. Progress and multiple projects are saved in this browser; use **Export JSON** and **Import JSON** to move or back up a project. Manual checks stay manual even when a related automated scan passes.
 
 For local queued website checks, run the Laravel API, its queue worker, and the Rust auditor using [`backend/README.md`](backend/README.md). The scanner checks public HTTP(S) pages only and reports limited response/header/HTML evidence. It does not replace manual review or confirm legal, accessibility, or business requirements. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design and security boundaries.

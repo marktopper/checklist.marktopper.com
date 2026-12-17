@@ -18,7 +18,7 @@ RUN mkdir -p bootstrap/cache storage/logs \
  && mkdir -p storage/framework/views storage/framework/cache storage/framework/sessions \
  && COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
  && chown -R www-data:www-data storage bootstrap/cache
-COPY index.html app.js styles.css inter.woff2 *-LICENSE.txt /srv/checklist/
+COPY index.html sync.js app.js styles.css inter.woff2 *-LICENSE.txt /srv/checklist/
 COPY deploy/site.conf /etc/apache2/sites-available/000-default.conf
 COPY deploy/start.sh /usr/local/bin/checklist-start
 COPY --from=auditor /build/target/release/website-auditor /usr/local/bin/

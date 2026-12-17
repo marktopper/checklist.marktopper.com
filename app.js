@@ -376,8 +376,9 @@ const sections = [
 ];
 
 const STORAGE_KEY = "release-checklist-v1";
-const PROJECTS_KEY = "release-checklist-projects-v1";
-const ACTIVE_PROJECT_KEY = "release-checklist-active-project-v1";
+const GUEST_KEY = "release-checklist-projects-v1";
+let PROJECTS_KEY = GUEST_KEY;
+let ACTIVE_PROJECT_KEY = "release-checklist-active-project-v1";
 function sanitizeWebsiteFields(data) {
   const safe = {
     ...blankState(),
@@ -878,22 +879,7 @@ function read(key) {
     return null;
   }
 }
-let projects = [];
-try {
-  projects = JSON.parse(read(PROJECTS_KEY))?.projects || [];
-  if (!projects.length && read(STORAGE_KEY)) {
-    let data = { ...blankState(), ...JSON.parse(read(STORAGE_KEY)) };
-    projects.push({
-      name: data.fields.product || "My first project",
-      id: uid(),
-      data,
-    });
-  }
-} catch {}
-let project =
-    projects.find((p) => p.id === read(ACTIVE_PROJECT_KEY)) || projects[0],
-  state = project?.data || blankState(),
-  page = project ? 0 : 4,
+let projects = [], project, state = blankState(), page = 4,
   tab = 0,
   mode = "All",
   category = "",
@@ -986,9 +972,7 @@ function mergeProjectData(base, local, remote) {
   return merged;
 }
 
-for (const p of projects)
-  if (!p.data.websiteScan?.id) p.data.websiteScan = null;
-const baselines = new Map(projects.map((p) => [p.id, structuredClone(p)]));
+const baselines = new Map();
 function reconcile(p, remote) {
   const base = baselines.get(p.id);
   if (!base || sameValue(remote, base)) return;
@@ -999,14 +983,19 @@ function reconcile(p, remote) {
   )
     runs.delete(p.id);
   else next.websiteScan = p.data.websiteScan;
+  for (const key of Object.keys(p.data)) {
+    if (!Object.hasOwn(next, key)) delete p.data[key];
+  }
   Object.assign(p.data, next);
   if (p.name === base.name) p.name = remote.name;
   p.updatedAt = remote.updatedAt;
   baselines.set(p.id, structuredClone(remote));
 }
 window.addEventListener("storage", (event) => {
-  if (event.key !== PROJECTS_KEY || !event.newValue) return;
-  const incoming = JSON.parse(read(PROJECTS_KEY))?.projects || [];
+  if (event.key === PROJECTS_KEY && event.newValue)
+    receiveProjects(JSON.parse(read(PROJECTS_KEY))?.projects || []);
+});
+function receiveProjects(incoming) {
   for (const remote of incoming) {
     const p = projects.find((x) => x.id === remote.id);
     if (!p) {
@@ -1018,14 +1007,68 @@ window.addEventListener("storage", (event) => {
       continue;
     reconcile(p, remote);
   }
-  if (
-    page !== 4 &&
-    page !== 3 &&
-    !document.activeElement.matches("input,textarea,select")
-  )
+  const focused = document.activeElement;
+  renderShell();
+  if (page === 3 && !cloud.hasDraft()) {
     render();
+  } else if (page === 3) {
+    for (const el of document.querySelectorAll(".pref input")) {
+      if (el.checked !== el.defaultChecked) continue;
+      const value = state[el.id] ?? ["auto", "reports", "expand"].includes(el.id);
+      el.defaultChecked = el.checked = value;
+    }
+    if (!sameValue(settingsSnapshot, generalValues())) notify("Project details changed in another session. Review before saving.");
+  } else if (page === 1 && focused.matches("input,textarea,select")) {
+    // Redraw the confirmations and their actions together, even during editing.
+    const editing = focused.matches("#detail textarea");
+    const previous = selected;
+    drawList();
+    const editor = $("#detail textarea");
+    if (editing && editor && previous === selected) {
+      if (focused.value !== editor.value) notify("Note updated from another session.");
+      editor.focus({preventScroll: true});
+      editor.setSelectionRange(focused.selectionStart, focused.selectionEnd);
+      editor.scrollTop = focused.scrollTop;
+    }
+  } else if (page === 0 || page === 2) {
+    refreshScanView();
+  } else if (page === 1) {
+    render();
+  }
   if (project) resume(project);
-});
+}
+// Another tab can download and acknowledge an edit while this tab has
+// unsaved manual changes. Detect overlap against this tab's original record.
+function diverged(base, local, other) {
+  if (!base || !other) return false;
+  const changedBoth = (a, b, c) =>
+    !sameValue(a, b) && !sameValue(a, c) && !sameValue(b, c);
+  if (changedBoth(base.name, local.name, other.name)) return true;
+
+  // A URL and its confirmations form one unit when either target changes.
+  if (!samePageTarget(local.data.websiteUrl, other.data.websiteUrl)) {
+    const site = (p) => [
+      p.data.websiteUrl,
+      p.data.websiteScan,
+      p.data.websiteReport,
+      ...sections[7].items.map((_, i) => [
+        p.data.checks["7-" + i],
+        p.data.fields["note-7-" + i],
+      ]),
+    ];
+    if (changedBoth(site(base), site(local), site(other))) return true;
+  }
+  const keys = new Set([...Object.keys(base.data), ...Object.keys(local.data)]);
+  for (const key of keys) {
+    const a = base.data[key], b = local.data[key], c = other.data[key];
+    if (key === "fields" || key === "checks") {
+      for (const field of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+        if (changedBoth(a?.[field], b?.[field], c?.[field])) return true;
+      }
+    } else if (changedBoth(a, b, c)) return true;
+  }
+  return false;
+}
 function persist(p = project, force = false) {
   dirty.add(p.id);
   if (force || p.data.auto !== false)
@@ -1033,8 +1076,17 @@ function persist(p = project, force = false) {
       const saved =
         JSON.parse(localStorage.getItem(PROJECTS_KEY))?.projects || [];
       const prior = saved.find((x) => x.id === p.id);
-      if (prior) reconcile(p, prior);
+      const refresh = p === project && prior && !sameValue(baselines.get(p.id), prior);
       const updatedAt = new Date().toISOString();
+      let incomingCopy;
+      if (diverged(baselines.get(p.id), p, prior)) {
+        incomingCopy = {
+          ...prior, id: uid(), updatedAt,
+          name: prior.name + " (other session)",
+          data: {...prior.data, websiteScan: null},
+        };
+        saved.push(incomingCopy);
+      } else if (prior) reconcile(p, prior);
       const record = structuredClone({ ...p, updatedAt });
       if (!record.data.websiteScan?.id) record.data.websiteScan = null;
       localStorage.setItem(
@@ -1047,6 +1099,14 @@ function persist(p = project, force = false) {
       baselines.set(p.id, record);
       p.updatedAt = updatedAt;
       dirty.delete(p.id);
+      if (incomingCopy) {
+        projects.push(incomingCopy);
+        baselines.set(incomingCopy.id, structuredClone(incomingCopy));
+        $("aside .picker select").innerHTML = projectOptions();
+        notify("Both edits kept. Review the other session’s copy.");
+      }
+      cloud.saved();
+      if (refresh) receiveProjects([record]);
     } catch (e) {
       notify(e.message || "Storage unavailable");
     }
@@ -1077,7 +1137,6 @@ function go(n) {
   category = query = selected = "";
   closed.clear();
   draft = n === 4 ? blankState() : structuredClone(state);
-  if (page === 3) settingsSnapshot = generalValues();
   render();
   window.scrollTo(0, 0);
 }
@@ -1104,20 +1163,19 @@ const rows = (data = state) =>
 const count = (rs) => rs.filter((r) => state.checks[r.id]).length,
   bar = (n, total) =>
     `<div class="bar"><i style="width:${(100 * n) / (total || 1)}%"></i></div>`;
-function render() {
-  const owner = state.fields.owner || "Local user";
+function projectOptions() {
+  return `${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="+">＋ New release</option>`;
+}
+function renderShell() {
   $("aside").innerHTML =
-    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="+">＋ New release</option></select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button onclick="go(4)">${icon("plus")}New release</button></nav><div class="profile"><b>${esc(
-      owner
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((w) => w[0])
-        .join("")
-        .toUpperCase(),
-    )}</b>${esc(owner)}</div>`;
+    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button onclick="go(4)">${icon("plus")}New release</button></nav><div id="account"></div>`;
+  cloud.sidebar();
   $("header").innerHTML =
     `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div><button onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button><button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
   statusBar();
+}
+function render() {
+  renderShell();
   $("#view").innerHTML = [overview, list, live, settings, () => setup(false)][
     page
   ]();
@@ -1125,6 +1183,7 @@ function render() {
   if (page === 1) drawList();
 }
 function setup(edit) {
+  if (edit) settingsSnapshot = generalValues();
   const d = edit ? state : blankState();
   draft = structuredClone(d);
   return `<form onsubmit="createRelease(event,${edit})">${edit ? "" : "<h1>New release</h1>"}<h2>What are you releasing?</h2><div class="tiles">${Object.entries(
@@ -1227,6 +1286,7 @@ function createRelease(e, edit) {
     activate(project);
   } else {
     const p = { id: uid(), name, data: d };
+    if (!cloud.fits([...projects, p])) return notify("This project would exceed the 900 KB sync limit. Use Guest mode or a smaller project.");
     projects.push(p);
     persist(p, true);
     activate(p);
@@ -1254,8 +1314,31 @@ const evidence = (r) => {
   }
   return web() ? findings().filter((c) => keys.includes(c.key)) : [];
 };
+function refreshScanView() {
+  const prior = $(".scan input");
+  const focused = prior && document.activeElement === prior;
+  const edited = prior && prior.value !== prior.defaultValue;
+  render();
+  const next = $(".scan input");
+  if (!next) return;
+  if (edited) {
+    next.defaultValue = prior.defaultValue;
+    next.value = prior.value;
+  }
+  if (focused) next.focus({preventScroll: true});
+}
+function submitScan(input) {
+  const current = state.websiteUrl || "";
+  const requested = input.value.trim();
+  if (input.defaultValue !== current && requested !== current &&
+      !confirm("The project URL changed in another session. Replace it with this draft and run a scan?")) {
+    input.defaultValue = input.value = current;
+    return;
+  }
+  start(requested);
+}
 function scanForm() {
-  return `<form class="scan" onsubmit="event.preventDefault();start(this.elements.targetUrl.value.trim())">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (state.websiteReport.historical ? "Imported · " : "Last scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form>`;
+  return `<form class="scan" onsubmit="event.preventDefault();submitScan(this.elements.targetUrl)">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (state.websiteReport.historical ? "Imported · " : "Last scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form>`;
 }
 function overview() {
   const rs = rows(),
@@ -1284,14 +1367,15 @@ function overview() {
  }<button class="issue" onclick="go(1)">${icon("hand")}${rs.length - n} checks remaining</button></section></div></div>`;
 }
 function list() {
-  const r = rows();
-  return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" oninput="query=this.value;drawList()"><select aria-label="Category" id="category" onchange="category=this.value;drawList()"><option value="">All categories</option>${groups()
-    .map((s) => `<option value="${s.i}">${s.title}</option>`)
-    .join(
-      "",
-    )}</select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" onclick="mode=mode===this.dataset.mode?'All':this.dataset.mode;drawList()">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
+  return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" oninput="query=this.value;drawList()"><select aria-label="Category" id="category" onchange="category=this.value;drawList()"></select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" onclick="mode=mode===this.dataset.mode?'All':this.dataset.mode;drawList()">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
 }
 function drawList() {
+  const available = groups();
+  if (!available.some(s => String(s.i) === category)) category = "";
+  const picker = $("#category");
+  picker.innerHTML = `<option value="">All categories</option>${available.map(s => `<option value="${s.i}">${s.title}</option>`).join("")}`;
+  picker.value = category;
+  $(".filters input[type=search]").value = query;
   const rs = rows(),
     visible = rs.filter(
       (r) =>
@@ -1465,6 +1549,7 @@ $("#import").onchange = async (e) => {
     const data = normalizeProjectData(j.project.data);
     if (data.websiteReport) data.websiteReport.historical = true;
     let p = { id: uid(), name: j.project.name.slice(0, 100), data };
+    if (!cloud.fits([...projects, p])) return notify("This project would exceed the 900 KB sync limit. Use Guest mode or a smaller project.");
     projects.push(p);
     persist(p, true);
     activate(p);
@@ -1534,7 +1619,7 @@ function redraw(p) {
     p === project &&
     (page === 2 || (page === 0 && !$("#view").contains(document.activeElement)))
   )
-    render();
+    refreshScanView();
 }
 async function api(url, options = {}) {
   const res = await fetch(url, {
@@ -1719,9 +1804,30 @@ async function resume(p) {
     polling.delete(job.id);
   }
 }
-if (project && !project.updatedAt) persist(project, true);
-go(page);
-if (project) {
-  if (!state.websiteScan?.id) state.websiteScan = null;
-  resume(project);
+async function startChecklist() {
+  const account = await cloud.session();
+  if (account) {
+    PROJECTS_KEY += ":" + account;
+    ACTIVE_PROJECT_KEY += ":" + account;
+  }
+  try {
+    projects = JSON.parse(read(PROJECTS_KEY))?.projects || [];
+    if (!account && !projects.length && read(STORAGE_KEY)) {
+      const data = { ...blankState(), ...JSON.parse(read(STORAGE_KEY)) };
+      projects.push({ name: data.fields.product || "My first project", id: uid(), data });
+    }
+  } catch {
+    notify("Unable to read saved projects.");
+  }
+  for (const p of projects) {
+    if (!p.data.websiteScan?.id) p.data.websiteScan = null;
+    baselines.set(p.id, structuredClone(p));
+  }
+  project = projects.find((p) => p.id === read(ACTIVE_PROJECT_KEY)) || projects[0];
+  state = project?.data || blankState();
+  if (project && !project.updatedAt) persist(project, true);
+  go(project ? 0 : 4);
+  if (project) resume(project);
+  cloud.ready();
 }
+startChecklist();

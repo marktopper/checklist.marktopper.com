@@ -2,6 +2,7 @@
 !Dockerfile
 !index.html
 !app.js
+!sync.js
 !styles.css
 !inter.woff2
 !*-LICENSE.txt
