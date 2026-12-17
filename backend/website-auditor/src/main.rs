@@ -256,6 +256,59 @@ async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
         "Choose a Referrer-Policy that limits unintended URL disclosure.",
         "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy",
     ));
+    checks.push(header_check(
+        &headers,
+        "cache-control",
+        "Cache policy",
+        true,
+        "Review how browsers and shared caches should store this page.",
+        "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control",
+    ));
+    if is_html {
+        let lower = html.to_ascii_lowercase();
+        let language = find_open_tag(&html, &lower, "html", 0)
+            .and_then(|(start, end)| attribute_value(&html[start + 5..end], "lang"))
+            .is_some_and(|lang| !lang.trim().is_empty());
+        let description = has_named_meta(metadata_html, "description");
+        for (key, label, present, guide) in [
+            (
+                "language",
+                "Document language",
+                language,
+                "https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html",
+            ),
+            (
+                "description",
+                "Meta description",
+                description,
+                "https://developers.google.com/search/docs/appearance/snippet",
+            ),
+        ] {
+            checks.push(check(
+                key,
+                label,
+                if present { "pass" } else { "warning" },
+                if present {
+                    "Present in the initial HTML. Review the value for accuracy."
+                } else {
+                    "Missing or empty in the first 512 KiB. Check the published HTML."
+                }
+                .into(),
+                None,
+                Some(guide),
+            ));
+        }
+        let (mut cursor, mut images, mut missing) = (0, 0, 0);
+        while let Some((start, end)) = find_open_tag(&html, &lower, "img", cursor) {
+            images += 1;
+            if attribute_value(&html[start + 4..end], "alt").is_none() {
+                missing += 1;
+            }
+            cursor = end + 1;
+        }
+        checks.push(check("alt","Image alternatives",if missing>0 {"warning"} else {"manual"},
+            format!("{missing} of {images} image tags in the initial 512 KiB lack alt attributes. Review the text and use empty alt for decorative images."),None,Some("https://www.w3.org/WAI/tutorials/images/")));
+    }
     let title = extract_tag_content(metadata_html, "title");
     checks.push(check(
         "html_title",
@@ -278,7 +331,7 @@ async fn inspect(raw_url: String) -> Result<ScanReport, ScanError> {
         None,
         Some("https://developer.mozilla.org/en-US/docs/Web/HTML/Element/title"),
     ));
-    let has_viewport = has_viewport_meta(metadata_html);
+    let has_viewport = has_named_meta(metadata_html, "viewport");
     checks.push(check(
         "viewport",
         "Responsive viewport metadata",
@@ -509,13 +562,13 @@ fn find_head_end(html: &str, lower: &str, mut cursor: usize) -> Option<usize> {
     None
 }
 
-fn has_viewport_meta(html: &str) -> bool {
+fn has_named_meta(html: &str, wanted: &str) -> bool {
     let lower = html.to_ascii_lowercase();
     let mut cursor = 0;
     while let Some((start, end)) = find_open_tag(html, &lower, "meta", cursor) {
         let attributes = &html[start + 5..end];
         if attribute_value(attributes, "name")
-            .is_some_and(|value| value.eq_ignore_ascii_case("viewport"))
+            .is_some_and(|value| value.eq_ignore_ascii_case(wanted))
             && attribute_value(attributes, "content").is_some_and(|value| !value.trim().is_empty())
         {
             return true;
@@ -538,10 +591,10 @@ fn find_open_tag(
             continue;
         }
         let name_start = start + 1;
-        if lower
+        if !lower
             .as_bytes()
             .get(name_start)
-            .is_none_or(|byte| matches!(byte, b'/' | b'!' | b'?'))
+            .is_some_and(u8::is_ascii_alphabetic)
         {
             cursor = name_start;
             continue;
@@ -554,7 +607,18 @@ fn find_open_tag(
         if name == wanted {
             return Some((start, end));
         }
-        if matches!(name, "script" | "style" | "template" | "noscript" | "title") {
+        if matches!(
+            name,
+            "script"
+                | "style"
+                | "template"
+                | "noscript"
+                | "title"
+                | "textarea"
+                | "iframe"
+                | "xmp"
+                | "noembed"
+        ) {
             let closing = format!("</{name}");
             cursor = lower[end + 1..]
                 .find(&closing)
@@ -632,7 +696,7 @@ fn attribute_value(attributes: &str, wanted: &str) -> Option<String> {
             }
         }
         if name.eq_ignore_ascii_case(wanted) {
-            return value;
+            return Some(value.unwrap_or_default());
         }
     }
     None

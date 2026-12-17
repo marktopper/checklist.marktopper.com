@@ -99,8 +99,7 @@ function renderChecklist(){
       const resource=mode.resource?`<a class="check-resource" href="${mode.resource.href}" target="_blank" rel="noopener noreferrer">${mode.resource.label} ↗</a>`:"";
       return `<label class="check-row" for="check-${id}"><input class="check-control" id="check-${id}" type="checkbox" data-check="${id}" ${checked}><span class="check-label">${item[0]}${item[1]?`<span class="check-detail">${item[1]}</span>`:""}<span class="check-mode">${mode.label}</span></span>${resource}</label>`;
     }).join("");
-    const scanner=sectionIndex===7?'<div class="scan-panel" id="scan-panel"></div>':"";
-    return `<section class="section" id="section-${sectionIndex}" data-section="${sectionIndex}"><div class="section-heading"><span class="section-index">${String(sectionIndex+1).padStart(2,"0")}</span><h2>${section.title}</h2>${section.tag?`<span class="check-tag">${section.tag}</span>`:""}<span class="section-count" id="section-count-${sectionIndex}"></span></div><p class="section-description">${section.description}</p>${scanner}${items}</section>`;
+    return `<section class="section" id="section-${sectionIndex}" data-section="${sectionIndex}"><div class="section-heading"><span class="section-index">${String(sectionIndex+1).padStart(2,"0")}</span><h2>${section.title}</h2>${section.tag?`<span class="check-tag">${section.tag}</span>`:""}<span class="section-count" id="section-count-${sectionIndex}"></span></div><p class="section-description">${section.description}</p>${items}</section>`;
   }).join("");
   document.querySelectorAll("[data-check]").forEach(box=>{
     box.closest(".check-row").classList.toggle("is-checked",box.checked);
@@ -113,13 +112,13 @@ function renderChecklist(){
 
 const activeScanPolls=new Set();
 let sectionObserver=null;
-function offerFreshScan(panel,projectId,scanId,message){const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;const status=currentPanel()?.querySelector("#scan-status"),button=currentPanel()?.querySelector("#scan-button");if(status)status.textContent=message;if(!button)return;button.disabled=false;button.type="button";button.textContent="Start a fresh scan";button.onclick=()=>{const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scanId)return;const input=currentPanel()?.querySelector("#website-url");button.type="submit";button.onclick=null;runWebsiteScan(currentPanel(),input?.value.trim()||project.data.websiteUrl,projectId)}}
+function offerFreshScan(panel,projectId,scanId,message){const currentPanel=()=>activeProjectId===projectId?document.querySelector("#scan-panel"):panel;const status=currentPanel()?.querySelector("#scan-status"),button=currentPanel()?.querySelector("#scan-button");if(status)status.textContent=message;if(!button)return;button.disabled=false;button.type="button";button.textContent="Start a fresh scan";button.onclick=event=>{event.preventDefault();const project=projects.find(item=>item.id===projectId);if(!project||project.data.websiteScan?.id!==scanId)return;const input=currentPanel()?.querySelector("#website-url");runWebsiteScan(currentPanel(),input?.value.trim()||project.data.websiteUrl,projectId)}}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
 function clearWebsiteConfirmations(){const sectionIndex=sections.findIndex(section=>section.title==="Website");if(sectionIndex<0)return;sections[sectionIndex].items.forEach((_,itemIndex)=>{const id=`${sectionIndex}-${itemIndex}`;delete state.checks[id];const box=document.querySelector(`[data-check="${id}"]`);if(box){box.checked=false;box.closest(".check-row").classList.remove("is-checked")}});updateProgress()}
 function wireWebsiteScanner(){
   const panel=document.querySelector("#scan-panel");
   if(!panel)return;
-  panel.innerHTML='<div class="scan-panel-heading"><div><span class="eyebrow">AUTOMATED CHECKS</span><h3>Check a live website</h3><p>We inspect public HTTP responses, redirects, selected headers, and basic HTML metadata. Keyboard, screen-reader, and content review still need a person.</p></div></div><form class="scan-form" id="scan-form"><label for="website-url">WEBSITE URL<input id="website-url" name="url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" required maxlength="2048"></label><button class="scan-button" id="scan-button" type="submit">Run website checks</button></form><p class="scan-privacy">The local service stores the URL and report until their 24-hour access window expires. A cleanup job removes expired records later. Your project copy stays in this browser and exports. Do not use signed links, private URLs, or embedded credentials.</p><p class="scan-status" id="scan-status" role="status" aria-live="polite"></p><div class="scan-results" id="scan-results"></div>';
+  panel.innerHTML='<div class="scan-panel-heading"><div><span class="eyebrow">AUTOMATED CHECKS</span><h3>Check this release</h3><p>One public page scan adds findings to the relevant checklist items. Review them before confirming each item.</p></div></div><form class="scan-form" id="scan-form"><label for="website-url">WEBSITE URL<input id="website-url" name="url" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url" required maxlength="2048"></label><button class="scan-button" id="scan-button" type="submit">Run website checks</button></form><p class="scan-privacy">The local service stores the URL and report until their 24-hour access window expires. A cleanup job removes expired records later. Your project copy stays in this browser and exports. Do not use signed links, private URLs, or embedded credentials.</p><p class="scan-status" id="scan-status" role="status" aria-live="polite"></p><div class="scan-results" id="scan-results"></div>';
   const projectId=activeProjectId;
   const input=panel.querySelector("#website-url");
   const scanButton=panel.querySelector("#scan-button");
@@ -179,12 +178,43 @@ function wireWebsiteScanner(){
   renderScanReport(panel,state.websiteReport||null);
   if(state.websiteScan?.id&&state.websiteScan?.token&&!state.websiteReport)pollWebsiteScan(panel,state.websiteScan,projectId);
 }
+const observations={
+  "0-6":["owner"], "1-6":["version"], "2-0":["http_status"], "2-5":["language"],
+  "3-2":["https"], "3-4":["strict-transport-security","content-security-policy","x-content-type-options","referrer-policy"],
+  "4-2":["viewport"], "4-3":["alt"], "4-5":["language","html_title"], "4-6":["viewport"],
+  "5-0":["response_time"], "6-1":["redirects","https","cache-control"],
+  "7-0":["http_status"], "7-1":["viewport"], "7-2":["redirects","https"],
+  "7-3":["html_title","description"], "7-5":["cache-control"], "7-7":["response_time"],
+  "11-1":["version"], "11-3":["http_status"]
+};
+function refreshEvidence(report){
+  const web=state.platforms.includes("website");
+  for(const [id,keys] of Object.entries(observations)){
+    const slot=document.querySelector("#check-"+id)?.closest(".check-row").querySelector(".check-mode");
+    if(!slot)continue;
+    const local=keys[0]==="owner"||keys[0]==="version";
+    slot.textContent=local?"Release details · manual review":web?"Page scan · manual review":"Manual confirmation";
+    if(local){
+      const key=keys[0];
+      slot.textContent+=state.fields[key]?.trim()?" · "+(key==="owner"?"Owner":"Version")+" entered":" · Add "+key+" above";
+    }else if(web){
+      for(const check of report?.checks||[]){
+        if(!keys.includes(check.key))continue;
+        const line=document.createElement("span");
+        line.className="observation scan-"+check.status;
+        line.textContent=(report.historical?"Imported · ":"")+check.label+" · "+check.status.replaceAll("_"," ")+" — "+check.details;
+        slot.append(line);
+      }
+    }
+  }
+}
 function renderScanReport(panel,report){
+  refreshEvidence(report);
   const results=panel.querySelector("#scan-results");if(!results)return;
   if(!report?.checks?.length){results.innerHTML="";return}
   const reportUrl=stripQuery(isHttpUrl(report.final_url)?report.final_url:report.requested_url);const redactedUrl=report.requested_url_redacted===true||report.final_url_redacted===true||hasSensitiveUrlSuffix(report.target_url)||hasQueryString(report.target_url||report.requested_url)||hasQueryString(report.final_url);const targetMarkup=redactedUrl?`<code>${escapeHtml(reportUrl)}</code> · query redacted`:`<a href="${escapeHtml(reportUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(reportUrl)} ↗</a>`;
   const evidenceNote=report.historical?"Imported scan evidence is historical. Run a fresh scan before relying on it.":"An automated pass is evidence for the checks listed here; it does not mark your manual release checks complete.";
-  results.innerHTML=`<div class="scan-results-heading"><h4>Scan results</h4><span>${report.checked_at_unix?new Date(Number(report.checked_at_unix)*1000).toLocaleString():"Latest run"}</span></div><p class="scan-scope">Checked ${targetMarkup}</p><div class="scan-checks">${report.checks.map(result=>`<article class="scan-result scan-${escapeHtml(result.status)}"><span class="scan-result-status">${escapeHtml(result.status.replaceAll("_"," "))}</span><div><h5>${escapeHtml(result.label)}</h5><p>${escapeHtml(result.details)}</p>${result.evidence?`<code>${escapeHtml(result.evidence)}</code>`:""}${isHttpUrl(result.guide_url)?`<a href="${escapeHtml(result.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>`:""}</div></article>`).join("")}</div><p class="scan-note">${evidenceNote}</p>`;
+  results.innerHTML=`<details><summary>View ${report.checks.length} results · ${report.checks.filter(c=>["warning","fail","needs_attention"].includes(c.status)).length} need attention${report.historical?" · Imported":""}</summary><div class="scan-results-heading"><h4>Scan results</h4><span>${report.checked_at_unix?new Date(Number(report.checked_at_unix)*1000).toLocaleString():"Latest run"}</span></div><p class="scan-scope">Checked ${targetMarkup}</p><div class="scan-checks">${report.checks.map(result=>`<article class="scan-result scan-${escapeHtml(result.status)}"><span class="scan-result-status">${escapeHtml(result.status.replaceAll("_"," "))}</span><div><h5>${escapeHtml(result.label)}</h5><p>${escapeHtml(result.details)}</p>${result.evidence?`<code>${escapeHtml(result.evidence)}</code>`:""}${isHttpUrl(result.guide_url)?`<a href="${escapeHtml(result.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>`:""}</div></article>`).join("")}</div><p class="scan-note">${evidenceNote}</p></details>`;
 }
 async function runWebsiteScan(panel,url,projectId){
   if(!websiteScanServiceReady){const status=panel?.querySelector("#scan-status");if(status)status.textContent="The Laravel scan service has not been verified on this origin. Follow backend/README.md to start it locally.";return}
@@ -202,6 +232,7 @@ async function runWebsiteScan(panel,url,projectId){
   const hasWebsiteConfirmations=Object.entries(project.data.checks||{}).some(([key,value])=>value&&key.startsWith(`${websiteSectionIndex}-`));
   if(targetChanged&&hasWebsiteConfirmations&&!window.confirm("Changing the website target clears its manual confirmations. Continue?")){status.textContent="The existing website target and confirmations were kept.";return}
   if(targetChanged&&hasWebsiteConfirmations)clearWebsiteConfirmations();
+  button.type="submit";button.onclick=null;
   const requestId=makeId();project.data.websiteRequestId=requestId;project.data.websiteUrl=projectUrl;project.data.websiteReport=null;project.data.websiteScan=null;if(activeProjectId===projectId){state=project.data;saveState();renderScanReport(currentPanel(),null)}const activeButton=currentPanel()?.querySelector("#scan-button"),activeStatus=currentPanel()?.querySelector("#scan-status");if(activeButton){activeButton.disabled=true;activeButton.textContent="Queueing checks…"}if(activeStatus)activeStatus.textContent="Sending the site check to the background queue.";
   try{
     const response=await fetch("/api/v1/scans",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({url})});
@@ -225,9 +256,9 @@ async function pollWebsiteScan(panel,scan,projectId){
       const result=await response.json();
       const latest=projects.find(item=>item.id===projectId);
       if(result.status==="completed"){
-        if(result.id!==scan.id||latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
+        if(latest?.data.websiteScan?.id!==scan.id){activeScanPolls.delete(pollId);return}
         const report=result.results;
-        const validReport=report&&isHttpUrl(report.requested_url)&&isHttpUrl(report.final_url)&&Array.isArray(report.checks)&&report.checks.length>0&&sameWebsiteTarget(stripQuery(report.requested_url),stripQuery(scan.targetUrl||""));
+        const validReport=result.id===scan.id&&report&&isHttpUrl(report.requested_url)&&isHttpUrl(report.final_url)&&Array.isArray(report.checks)&&report.checks.length>0&&sameWebsiteTarget(stripQuery(report.requested_url),stripQuery(scan.targetUrl||""));
         if(!scan.targetUrl||!sameWebsiteTarget(scan.targetUrl,latest.data.websiteUrl)||!validReport){
           latest.data={...latest.data,websiteScan:null,websiteRequestId:null};
           if(activeProjectId===projectId){state=latest.data;saveState();renderScanReport(currentPanel(),null);const currentStatus=currentPanel()?.querySelector("#scan-status"),currentButton=currentPanel()?.querySelector("#scan-button");if(currentStatus)currentStatus.textContent="The scan response did not match its saved website target. No results were saved.";if(currentButton){currentButton.disabled=!websiteScanServiceReady;currentButton.textContent="Run website checks"}}
@@ -251,11 +282,11 @@ async function pollWebsiteScan(panel,scan,projectId){
 }
 
 function isSectionSelected(section){return !section.platforms||section.platforms.some(platform=>state.platforms.includes(platform))}
-function updateVisibility(){sections.forEach((section,index)=>{const visible=isSectionSelected(section);const sectionNode=document.querySelector(`#section-${index}`);const navNode=document.querySelector(`.nav-link[data-section="${index}"]`);if(sectionNode)sectionNode.hidden=!visible;if(navNode)navNode.hidden=!visible});const ready=state.platforms.length>0;document.querySelector("#choose-prompt").hidden=ready;document.querySelector("#release-meta").hidden=!ready;document.querySelector("#decision-section").hidden=!ready;nav.hidden=!ready;checklist.hidden=!ready;updateProgress()}
+function updateVisibility(){document.querySelector("#scan-panel").hidden=!state.platforms.includes("website");refreshEvidence(state.websiteReport);sections.forEach((section,index)=>{const visible=isSectionSelected(section);const sectionNode=document.querySelector(`#section-${index}`);const navNode=document.querySelector(`.nav-link[data-section="${index}"]`);if(sectionNode)sectionNode.hidden=!visible;if(navNode)navNode.hidden=!visible});const ready=state.platforms.length>0;document.querySelector("#choose-prompt").hidden=ready;document.querySelector("#release-meta").hidden=!ready;document.querySelector("#decision-section").hidden=!ready;nav.hidden=!ready;checklist.hidden=!ready;updateProgress()}
 
 document.querySelectorAll(".type-option input").forEach(input=>{input.checked=state.platforms.includes(input.value);input.addEventListener("change",()=>{state.platforms=[...document.querySelectorAll(".type-option input:checked")].map(option=>option.value);saveState();updateVisibility()})});
 renderChecklist();
-fields.forEach(id=>{const el=document.getElementById(id);if(el){el.value=state.fields[id]||"";el.addEventListener("input",()=>{state.fields[id]=el.value;saveState()})}});
+fields.forEach(id=>{const el=document.getElementById(id);if(el){el.value=state.fields[id]||"";el.addEventListener("input",()=>{state.fields[id]=el.value;saveState();refreshEvidence(state.websiteReport)})}});
 function updateProgress(){let total=0,done=0;sections.forEach((s,si)=>{const sectionDone=s.items.reduce((n,_,ii)=>n+(state.checks[`${si}-${ii}`]?1:0),0);document.querySelector(`#nav-count-${si}`).textContent=`${sectionDone}/${s.items.length}`;document.querySelector(`#section-count-${si}`).textContent=`${sectionDone} / ${s.items.length}`;if(isSectionSelected(s)){total+=s.items.length;done+=sectionDone}});const pct=state.platforms.length&&total?Math.round(done/total*100):0;document.querySelector("#progress-count").textContent=state.platforms.length?`${done} / ${total}`:"Choose release type";document.querySelector("#progress-percent").textContent=`${pct}%`;document.querySelector("#remaining-count").textContent=!state.platforms.length?"Selection required":done===total?"Ready for the release call":`${total-done} checks remaining`;document.querySelector("#progress-fill").style.width=`${pct}%`;document.querySelector("#progress-bar").setAttribute("aria-valuenow",pct)}
 
 function observeChecklistSections(){if(!(typeof IntersectionObserver==="function"))return;sectionObserver?.disconnect();sectionObserver=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(entry.isIntersecting){document.querySelectorAll(".nav-link").forEach(link=>link.classList.toggle("active",Number(link.dataset.section)===Number(entry.target.dataset.section)))}})},{rootMargin:"-15% 0px -70% 0px"});document.querySelectorAll(".section").forEach(section=>sectionObserver.observe(section))}
