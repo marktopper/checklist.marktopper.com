@@ -19,6 +19,17 @@
       <div class="eyebrow"><span class="eyebrow-line"></span> FIELD GUIDE · 01</div>
       <h1 id="page-title">Ready for<br><em>release.</em></h1>
       <p class="intro-copy">A practical run-through for shipping a website or app. Work through the shared release gates, then use the sections that match your platforms.</p>
+      <fieldset class="release-types">
+        <legend><span class="type-step">FIRST</span> What are you releasing?</legend>
+        <p>Choose every platform included in this release. We’ll tailor the checklist to match.</p>
+        <div class="type-options">
+          <label class="type-option"><input type="checkbox" value="website"><span>Website / web app</span></label>
+          <label class="type-option"><input type="checkbox" value="ios"><span>iOS app</span></label>
+          <label class="type-option"><input type="checkbox" value="android"><span>Android app</span></label>
+          <label class="type-option"><input type="checkbox" value="desktop"><span>Desktop app</span></label>
+          <label class="type-option"><input type="checkbox" value="tablet"><span>Tablet experience</span></label>
+        </div>
+      </fieldset>
       <div class="release-meta">
         <label>PRODUCT <input id="product" type="text" placeholder="Name this release" autocomplete="off"></label>
         <label>VERSION <input id="version" type="text" placeholder="e.g. 2.4.0" autocomplete="off"></label>
@@ -33,8 +44,9 @@
     </aside>
 
     <div class="workspace">
-      <nav class="section-nav" aria-label="Checklist sections" id="section-nav"></nav>
-      <section class="checklist" id="checklist" aria-label="Release checks"></section>
+      <div class="choose-prompt" id="choose-prompt">Select at least one release type to build your checklist.</div>
+      <nav class="section-nav" aria-label="Checklist sections" id="section-nav" hidden></nav>
+      <section class="checklist" id="checklist" aria-label="Release checks" hidden></section>
     </div>
 
     <section class="decision" aria-labelledby="decision-title">
