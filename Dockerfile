@@ -8,7 +8,7 @@ FROM php:8.4-apache-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends unzip tini ca-certificates \
  && docker-php-ext-install pcntl && a2enmod rewrite headers remoteip \
  && rm -rf /var/lib/apt/lists/*
-ENV APP_ENV=production APP_DEBUG=false APP_URL=https://checklist.ulties.com \
+ENV APP_ENV=production APP_DEBUG=false APP_URL=https://checklist.dots.to \
  LOG_CHANNEL=stderr DB_CONNECTION=sqlite DB_DATABASE=/tmp/checklist/db.sqlite \
  SESSION_DRIVER=array QUEUE_CONNECTION=database CACHE_STORE=database QUEUE_FAILED_DRIVER=null
 WORKDIR /srv/checklist/backend/laravel
