@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · Dots Release Checklist</title>
+  <style>
+    body { margin: auto; padding: 3rem 6vw; max-width: 42rem; color: #23304a; font: 1rem/1.65 system-ui, sans-serif }
+    h1, h2 { line-height: 1.2; margin-top: 1.6em }
+    h2 { font-size: 1.25rem }
+    a { color: #354dc4 }
+    code { overflow-wrap: anywhere }
+  </style>
+</head>
+<body>
+  <a href="/">← Dots Release Checklist</a>
+  <main>
+    <h1>Privacy policy</h1>
+    <p>Mark Topper operates Checklist at checklist.dots.to. You can use it as a Guest or sign in to sync release projects. For privacy questions or deletion requests, contact <a href="mailto:mark@ulties.com">mark@ulties.com</a>.</p>
+    <h2>In your browser</h2>
+    <p>Guest projects and settings stay in this browser unless you export them or choose to copy them to an account. Website scans send data separately. Signed-in accounts also have local copies. Anyone using the same browser profile may see those copies, even after sign-out.</p>
+    <h2>Sign-in and storage</h2>
+    <p>We use your provider account ID to separate workspaces and your Google profile name or GitHub username to identify the active account. Our server processes the provider’s response and keeps session details and the access token in an encrypted, HTTP-only browser cookie for up to eight hours. We do not retain refresh tokens.</p>
+    <p><strong>Google.</strong> Checklist requests OpenID and profile access for sign-in. It reads and writes <code>checklist-v1.json</code> in its hidden Google Drive app data folder to save and restore your projects. This permission also allows deletion of its own configuration data. It does not grant access to your other Drive files.</p>
+    <p><strong>GitHub.</strong> Install the app only on your private <code>release-checklist-data</code> repository. It checks repository metadata and reads and writes the checklist file. People with repository access can read the file and its history.</p>
+    <p>Project names, release details, website addresses, settings, progress and notes travel over HTTPS through our server to the provider you choose. Our application database does not store accounts or synced documents. Sync excludes scan reports, scan tokens and query strings and fragments from the website field. Notes are copied as written. Keep secrets out of them.</p>
+    <h2>Website scans and infrastructure</h2>
+    <p>When you request a scan, our server queues the URL and contacts the destination website. Submit only public URLs. Reports are available for up to 24 hours. An hourly cleanup removes expired scan records. Our hosting infrastructure and Cloudflare process traffic to deliver and protect the service. Access logs can include IP addresses, request paths and response status.</p>
+    <p>Checklist uses Google data only to provide sign-in and sync. We do not sell it or use it for advertising. Use and transfer of data received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including Limited Use requirements.</p>
+    <h2>Disconnecting and deleting data</h2>
+    <p>Sign out on each device and clear site data for checklist.dots.to to remove local copies, including Guest projects. Export anything you need first. Delete any exported files separately.</p>
+    <p>Revoke access in <a href="https://myaccount.google.com/connections">Google Account connections</a> or <a href="https://github.com/settings/installations">GitHub settings</a>. Revoking access alone may leave provider data in place. In Drive settings, open Manage apps and delete the app’s hidden data. On GitHub, remove the checklist file or the dedicated repository. Earlier commits can retain file contents. Provider retention policies apply.</p>
+  </main>
+</body>
+</html>

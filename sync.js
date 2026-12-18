@@ -73,7 +73,7 @@ const cloud = (() => {
     return `<p>Choose where to save your projects. After signing in, select which Guest projects to copy. The originals stay in this browser.</p>
       ${option("google", "Continue with Google", "Hidden app folder in your Google Drive")}
       ${option("github", "Continue with GitHub", "Your private release-checklist-data repository")}
-      <p class="fine">Account projects sync when saved. Names, notes, settings and checklist progress pass through our server to your provider. Keep secrets out of notes. Scan results, scan tokens and website URL parameters stay out of sync.</p>
+      <p class="fine">Account projects sync when saved. Names, notes, settings and checklist progress pass through our server to your provider. Keep secrets out of notes. Scan results, scan tokens and website URL parameters stay out of sync. <a href="https://checklist.dots.to/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
       ${action("Continue as Guest", "close()")}`;
   }
 
