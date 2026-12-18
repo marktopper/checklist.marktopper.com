@@ -6,7 +6,7 @@ Guest mode works without either provider. Open the app through Laravel at the ex
 
 1. In [Google Cloud](https://console.cloud.google.com/), enable the Drive API for the project, configure Google Auth Platform branding and audience, and add test users while the app is in testing.
 2. Create an OAuth client of type **Web application**. Register the exact redirect URI for the environment.
-   - Production `https://checklist.marktopper.com/api/cloud/callback/google`
+   - Production `https://checklist.ulties.com/api/cloud/callback/google`
    - Development `http://127.0.0.1:8000/api/cloud/callback/google`
 3. Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. The requested scopes are `openid`, `profile` and `https://www.googleapis.com/auth/drive.appdata`. No email, Google Docs or general Drive access is requested.
 
@@ -16,7 +16,7 @@ The [hidden app data folder](https://developers.google.com/workspace/drive/api/g
 
 1. Register a [GitHub App](https://github.com/settings/apps/new) with a homepage matching the environment. Allow installation by other accounts for public use. Enable expiring user access tokens. Disable webhooks and leave authorization during installation off. Sign-in uses its own [web authorization flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
 2. Grant **Contents** read and write and the required read-only metadata permission. No administration permission, private key or repository creation scope is needed. Use a separate development app.
-   - Production callback `https://checklist.marktopper.com/api/cloud/callback/github`
+   - Production callback `https://checklist.ulties.com/api/cloud/callback/github`
    - Development callback `http://127.0.0.1:8000/api/cloud/callback/github`
 3. Configure GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_APP_SLUG. The slug is the last component of the app's public GitHub URL.
 4. Sign in, then follow **Manage sync** to create a personal, private, non-fork repository named `release-checklist-data` with an initial README. Install the app only on that repository. Return and choose **Sync now**. The app writes `checklist-v1.json` on the default branch via the [Contents API](https://docs.github.com/en/rest/repos/contents). Leave that file under app control. Git commits include earlier versions. Anyone with repository access can read them.
