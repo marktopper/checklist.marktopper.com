@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://checklist.marktopper.com/sitemap.xml
+Sitemap: https://checklist.dots.to/sitemap.xml
