@@ -111,6 +111,10 @@ final class CloudController extends Controller
         try {
             $store = new CloudStore($session);
 
+            if ($action === 'create-repository') {
+                return $reply(['created' => $store->createRepository()]);
+            }
+
             return $reply($action === 'save' ? $store->sync($content, $revision) : $store->sync(null, null));
         } catch (CloudFailure $e) {
             return $reply(['message' => $e->getMessage()], $e->getCode());

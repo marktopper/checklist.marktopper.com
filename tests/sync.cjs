@@ -9,6 +9,7 @@ async function check(browser, provider) {
   const context = await browser.newContext();
   const p = await context.newPage();
   p.setDefaultTimeout(6000);
+  let creates = 0, approvalPending = true, missing = true;
   let releaseUpload;
   const delayed = new Promise((resolve) => {
     releaseUpload = resolve;
@@ -31,6 +32,17 @@ async function check(browser, provider) {
       user = { provider, account, name: "Sam" };
       result.url = origin + "/?callback=1#connected";
     }
+    if (action === "load" && provider === "github" && missing)
+      return r.fulfill({ status: 424, json: { message: "Connect a repository" } });
+    if (action === "create-repository") {
+      assert.equal(provider, "github");
+      assert.equal(data.account, account);
+      creates++;
+      missing = false;
+      result = { created: true };
+    }
+    if (action === "load" && provider === "github" && approvalPending)
+      return r.fulfill({ status: 403, json: { message: "Approval required" } });
     if (action === "load") result = { content, revision };
     if (action === "save") {
       assert.equal(data.account, account);
@@ -76,6 +88,20 @@ async function check(browser, provider) {
     )
     .click();
   await p.locator("#sync fieldset input").first().waitFor();
+  if (provider === "github") {
+    const setup = p.getByRole("button", { name: "Create private repository & sync" });
+    await setup.waitFor();
+    assert.equal(creates, 0);
+    await setup.click();
+    await setup.waitFor({ state: "detached" });
+    await p.getByText("Approval required", { exact: true }).last().waitFor();
+    const install = p.getByRole("link", { name: "Install or configure the GitHub App" });
+    await install.waitFor();
+    approvalPending = false;
+    await click("Sync now");
+    await install.waitFor({ state: "detached" });
+    assert.equal(creates, 1);
+  }
   await click("Close");
   const oversized = {
     name: "Too large",
@@ -441,6 +467,24 @@ async function check(browser, provider) {
       (d) => d.websiteUrl === "https://other.example/" && !d.checks["7-0"],
     ),
   );
+  if (provider === "github") {
+    const expected = JSON.parse(content).projects.length;
+    content = revision = null;
+    missing = approvalPending = true;
+    await click("Manage sync");
+    await click("Sync now");
+    await click("Create private repository & sync");
+    await p.locator("#sync .sync-state").filter({ hasText: "Approval required" }).waitFor();
+    approvalPending = false;
+    await click("Sync now");
+    await p.getByText("Restore local projects to GitHub").waitFor();
+    assert.equal(content, null);
+    await click("Restore local projects to GitHub");
+    await p.locator("#sync .sync-state").filter({ hasText: "Synced" }).waitFor();
+    assert.equal(creates, 2);
+    assert.equal(JSON.parse(content).projects.length, expected);
+    await click("Close");
+  }
   await second.locator(".row input").nth(2).uncheck();
   await second.locator("#saved").filter({ hasText: "Unsaved" }).waitFor();
   const before = writes;

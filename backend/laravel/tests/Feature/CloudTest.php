@@ -100,8 +100,53 @@ final class CloudTest extends TestCase
     {
         $account = $this->connect('github', [self::REPO => Http::response(['private' => false])]);
         $this->callCloud('load', ['account' => 'wrong'])->assertUnauthorized();
-        $this->callCloud('load', compact('account'))->assertStatus(424);
+        $this->callCloud('load', compact('account'))->assertStatus(409);
+        $this->callCloud('create-repository', compact('account'))->assertStatus(409);
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/contents/'));
+    }
+
+    public function test_repository_creation_is_explicit_private_and_repeatable(): void
+    {
+        $repo = ['private' => true, 'owner' => ['login' => 'octo']];
+        $account = $this->connect('github', [
+            self::REPO => Http::sequence()->push([], 301)->push([], 301)->push($repo)->push($repo),
+            'https://api.github.com/user/repos' => Http::sequence()->push($repo, 201),
+        ]);
+        $this->callCloud('load', compact('account'))->assertStatus(424);
+        Http::assertNotSent(fn (Request $r) => $r->url() === 'https://api.github.com/user/repos');
+        $this->callCloud('create-repository', ['account' => 'other'])->assertUnauthorized();
+        $this->callCloud('create-repository', compact('account') + ['name' => 'other', 'private' => false])
+            ->assertOk()->assertJsonPath('created', true);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r->url() === 'https://api.github.com/user/repos'
+            && $r->data() === ['name' => 'release-checklist-data', 'private' => true, 'auto_init' => true]);
+        $this->callCloud('create-repository', compact('account'))->assertOk()->assertJsonPath('created', false);
+    }
+
+    public function test_new_repository_needing_installation_prompts_for_access(): void
+    {
+        $account = $this->connect('github', [
+            self::REPO => Http::sequence()->push([], 404)->push([], 404),
+            'https://api.github.com/user/repos' => Http::response([], 201),
+        ]);
+        $this->callCloud('create-repository', compact('account'))->assertForbidden()
+            ->assertJsonFragment(['message' => 'Repository created. Grant the GitHub App access to release-checklist-data, then sync again.']);
+    }
+
+    public function test_repository_creation_requires_github(): void
+    {
+        $account = $this->connect('google', []);
+        $this->callCloud('create-repository', compact('account'))->assertForbidden();
+    }
+
+    public function test_hidden_repository_and_missing_permission_offer_setup_without_writing_contents(): void
+    {
+        $account = $this->connect('github', [
+            self::REPO => Http::response([], 404),
+            'https://api.github.com/user/repos' => Http::sequence()->push([], 422)->push([], 403),
+        ]);
+        $this->callCloud('create-repository', compact('account'))->assertForbidden();
+        $this->callCloud('create-repository', compact('account'))->assertForbidden();
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT');
     }
 
     public function test_github_updates_by_sha_and_rejects_scan_tokens(): void

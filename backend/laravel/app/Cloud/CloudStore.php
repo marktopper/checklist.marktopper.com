@@ -39,19 +39,57 @@ final class CloudStore
         return $response;
     }
 
+    private const REPOSITORY = 'release-checklist-data';
+
+    public function createRepository(): bool
+    {
+        if ($this->session['provider'] !== 'github') {
+            throw new CloudFailure('Sign in with GitHub to create a repository.', 403);
+        }
+        if ($this->repository(false) !== null) {
+            return false;
+        }
+        $response = $this->client()->post('https://api.github.com/user/repos', [
+            'name' => self::REPOSITORY,
+            'private' => true,
+            'auto_init' => true,
+        ]);
+        if (in_array($response->status(), [403, 404, 422], true)) {
+            throw new CloudFailure('Approve the GitHub App permissions. If the repository already exists, grant access to it and sync again.', 403);
+        }
+        $this->check($response);
+        if ($this->repository(false) === null) {
+            throw new CloudFailure('Repository created. Grant the GitHub App access to release-checklist-data, then sync again.', 403);
+        }
+
+        return true;
+    }
+
     // Only the signed-in user's dedicated private repository is eligible.
-    private function github(): array
+    private function repository(bool $required = true): ?string
     {
         $login = $this->session['login'];
-        $repo = "https://api.github.com/repos/$login/release-checklist-data";
+        $repo = "https://api.github.com/repos/$login/".self::REPOSITORY;
         $meta = $this->client()->get($repo);
-        if ($meta->status() === 404 || ($meta->successful() &&
-            ($meta->json('private') !== true || $meta->json('owner.login') !== $login ||
-            $meta->json('archived') || $meta->json('fork')))) {
-            throw new CloudFailure('Connect a private, non-fork release-checklist-data repository to the GitHub App.', 424);
+        // A renamed repository redirects. Never follow it or write to the new name.
+        if (in_array($meta->status(), [301, 404], true)) {
+            if (! $required) {
+                return null;
+            }
+            throw new CloudFailure('Connect a private repository to enable GitHub sync.', 424);
         }
         $this->check($meta);
-        $url = $repo.'/contents/'.self::FILE;
+        if ($meta->json('private') !== true || $meta->json('owner.login') !== $login ||
+            $meta->json('archived') || $meta->json('fork')) {
+            throw new CloudFailure('The name release-checklist-data is already in use. Rename the conflicting repository on GitHub or connect a private, active, non-fork repository with that name, then sync again.', 409);
+        }
+
+        return $repo;
+    }
+
+    private function github(): array
+    {
+        $url = $this->repository().'/contents/'.self::FILE;
         $file = $this->client()->get($url);
         if ($file->status() === 404) {
             return [null, $url, null];

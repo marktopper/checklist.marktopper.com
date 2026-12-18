@@ -15,11 +15,11 @@ The [hidden app data folder](https://developers.google.com/workspace/drive/api/g
 ## GitHub
 
 1. Register a [GitHub App](https://github.com/settings/apps/new) with a homepage matching the environment. Allow installation by other accounts for public use. Enable expiring user access tokens. Disable webhooks and leave authorization during installation off. Sign-in uses its own [web authorization flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
-2. Grant **Contents** read and write and the required read-only metadata permission. No administration permission, private key or repository creation scope is needed. Use a separate development app.
+2. Grant **Contents** read and write and the required read-only metadata permission. Grant **Repository creation** read and write for the optional setup button. Existing installations must approve the new permission. Leave Administration disabled. Use a separate development app.
    - Production callback `https://checklist.dots.to/api/cloud/callback/github`
    - Development callback `http://127.0.0.1:8000/api/cloud/callback/github`
 3. Configure GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_APP_SLUG. The slug is the last component of the app's public GitHub URL.
-4. Sign in, then follow **Manage sync** to create a personal, private, non-fork repository named `release-checklist-data` with an initial README. Install the app only on that repository. Return and choose **Sync now**. The app writes `checklist-v1.json` on the default branch via the [Contents API](https://docs.github.com/en/rest/repos/contents). Leave that file under app control. Git commits include earlier versions. Anyone with repository access can read them.
+4. Sign in and click **Create private repository & sync** in **Manage sync**. If GitHub needs installation approval, follow the link. Alternatively, use the manual setup option to create a personal, private, non-fork repository named `release-checklist-data` with an initial README. Install the app only on that repository. Return and choose **Sync now**. The app writes `checklist-v1.json` on the default branch via the [Contents API](https://docs.github.com/en/rest/repos/contents). Leave that file under app control. Git commits include earlier versions. Anyone with repository access can read them.
 
 ## Server setup
 

@@ -10,6 +10,6 @@ Route::post('/v1/scans', [WebsiteScanController::class, 'store'])->middleware('t
 Route::get('/v1/scans/{scan}', [WebsiteScanController::class, 'show'])->middleware('throttle:scan-poll');
 
 Route::prefix('cloud')->middleware(EncryptCookies::class)->group(function (): void {
-    Route::post('/{action}', [CloudController::class, 'handle'])->whereIn('action', ['session', 'login', 'logout', 'load', 'save']);
+    Route::post('/{action}', [CloudController::class, 'handle'])->whereIn('action', ['session', 'login', 'logout', 'load', 'save', 'create-repository']);
     Route::get('/callback/{provider}', [CloudController::class, 'callback'])->whereIn('provider', ['github', 'google']);
 });

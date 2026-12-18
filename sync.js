@@ -8,6 +8,8 @@ const cloud = (() => {
     rerun = false,
     loginFailed = false,
     expired = false,
+    setupStatus = 0,
+    canRestore = false,
     failed = false,
     guestSelection = new Set();
   const provider = () =>
@@ -33,6 +35,10 @@ const cloud = (() => {
       cache: "no-store",
     });
     const body = await response.json();
+    if (["load", "save", "create-repository"].includes(path)) {
+      if (response.ok || response.status === 409) setupStatus = 0;
+      else if ([403, 424].includes(response.status)) setupStatus = response.status;
+    }
     if (!response.ok) {
       if (response.status === 401) expired = true;
       throw new Error(body.message || "Sync unavailable.");
@@ -91,10 +97,14 @@ const cloud = (() => {
     return `<p>Signed in as <strong>${esc(user.name)}</strong> · ${provider()}</p>
       <div role="status" class="sync-state ${failed ? "sync-error" : ""}">${esc(message)}</div>
       ${
-        github
-          ? `<details ${failed ? "open" : ""}><summary>Connect your private repository</summary>
-        <p>1. <a target="_blank" rel="noopener noreferrer" href="https://github.com/new?name=release-checklist-data&amp;visibility=private">Create release-checklist-data</a> in your personal account. Select Private and add a README.</p>
-        <p>2. <a target="_blank" rel="noopener noreferrer" href="https://github.com/apps/${encodeURIComponent(config.slug)}/installations/new">Install the GitHub App</a> on that repository only. Return here and sync. Keep it private. Git history retains previous versions.</p></details>`
+        github && canRestore && !expired
+          ? action("Restore local projects to GitHub", "sync('restore')", "primary")
+          : github && setupStatus && !expired
+          ? `<fieldset><legend>Enable GitHub sync</legend>
+        <p class="fine">Create a private <strong>release-checklist-data</strong> repository in your personal GitHub account. Saved projects will sync there. Git history retains previous versions.</p>
+        ${setupStatus === 424 ? action("Create private repository &amp; sync", "createRepository()", "primary") : ""}
+        <p class="fine"><a target="_blank" rel="noopener" href="https://github.com/apps/${encodeURIComponent(config.slug)}/installations/new">Install or configure the GitHub App</a> for this repository only, then choose Sync now.</p>
+        <details><summary>Set up manually</summary><p class="fine"><a target="_blank" rel="noopener" href="https://github.com/new?name=release-checklist-data&amp;visibility=private">Create the repository on GitHub</a>. Select Private, add a README, then install the app as described above.</p></details></fieldset>`
           : ""
       }
       <p class="fine">Account changes sync on save. Notes are included. Scan results, tokens and website URL parameters are excluded. Sign-out leaves a separate local copy on this device for your next sign-in.</p>
@@ -349,12 +359,17 @@ const cloud = (() => {
       throw new Error("Use Save now on unsaved projects before syncing.");
   }
 
-  async function transfer() {
+  async function transfer(restore = false) {
     checkPendingEdits();
     const source = localStorage.getItem(PROJECTS_KEY);
     const local = JSON.parse(source || '{"projects":[]}').projects;
-    const base = JSON.parse(localStorage.getItem(hashesKey()) || "{}");
     const { content, revision } = await request("load");
+    let base = JSON.parse(localStorage.getItem(hashesKey()) || "{}");
+    canRestore = user.provider === "github" && content === null &&
+      local.length > 0 && Object.keys(base).length > 0;
+    if (canRestore && restore &&
+        confirm("The private repository has no checklist file. Restore this account’s locally saved projects to GitHub?"))
+      base = {};
     const remote = decode(content);
     if (Object.keys(base).some((id) => !remote.some((p) => p.id === id)))
       throw new Error(
@@ -413,6 +428,7 @@ const cloud = (() => {
       if (localStorage.getItem(PROJECTS_KEY) !== sending) rerun = true;
     }
     // A successful write is the baseline even when a later local edit is pending.
+    canRestore = false;
     localStorage.setItem(hashesKey(), JSON.stringify(hashes));
     message = conflicts
       ? "Both edits kept. Review the local copy."
@@ -424,7 +440,12 @@ const cloud = (() => {
     failed = false;
   }
 
-  async function sync() {
+  function createRepository() {
+    if (user?.provider === "github" && setupStatus === 424 && !syncing)
+      return sync(true);
+  }
+
+  async function sync(create = false) {
     if (!user || expired) return;
     if (syncing) {
       rerun = true;
@@ -433,13 +454,21 @@ const cloud = (() => {
     clearTimeout(timer);
     timer = null;
     syncing = true;
-    message = "Syncing…";
+    message = create === true ? "Connecting repository…" : "Syncing…";
     failed = false;
     paint();
     try {
+      const run = async () => {
+        canRestore = false;
+        if (create === true) {
+          checkPendingEdits();
+          await request("create-repository");
+        }
+        await transfer(create === "restore" || create === true);
+      };
       if (navigator.locks)
-        await navigator.locks.request(PROJECTS_KEY, transfer);
-      else await transfer();
+        await navigator.locks.request(PROJECTS_KEY, run);
+      else await run();
     } catch (e) {
       message = e.message || "Sync failed. Local changes are safe.";
       failed = true;
@@ -498,6 +527,7 @@ const cloud = (() => {
     close: () => dialog().close(),
     sidebar,
     sync,
+    createRepository,
     copyGuest,
   };
 })();
