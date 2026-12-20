@@ -3,8 +3,8 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const frameworks=[
-  ["PHPUnit",/phpunit\/phpunit/i,/(^|\/)phpunit\.xml(\.dist)?$/i,/Test\.php$/i,/\bphpunit\b|artisan test/i],
-  ["Pest",/pestphp\/pest/i,/\/?Pest\.php$/i,/Test\.php$/i,/\bpest\b/i],
+  ["PHPUnit",/"phpunit\/phpunit"\s*:/i,/(^|\/)phpunit\.xml(\.dist)?$/i,/Test\.php$/i,/\bphpunit\b|artisan test/i],
+  ["Pest",/"pestphp\/pest"\s*:/i,/(^|\/)Pest\.php$/i,/Test\.php$/i,/\bpest\b/i],
   ["Jest",/"jest"\s*:/,/(^|\/)jest\.config\./,/\.(test|spec)\.[cm]?[jt]sx?$/i,/\bjest\b/],
   ["Vitest",/"vitest"\s*:/,/(^|\/)vitest\.config\./,/\.(test|spec)\.[cm]?[jt]sx?$/i,/\bvitest\b/],
   ["Playwright",/["'](?:@playwright\/test|playwright(?:-core)?)["']\s*:/,/playwright\.config\./,/(\.spec\.|\/e2e\/|^e2e\/)/,/\bplaywright test\b/],
@@ -41,7 +41,17 @@ function inventory(directory,options={}) {
       bytes+=stat.size;
       if(bytes>8*1024*1024) throw Error("Inventory size exceeded");
       const body=fs.readFileSync(file,"utf8");
-      if(manifest) manifests.push(body);
+      if(manifest) {
+        if(entry.name==="composer.json" || entry.name==="package.json") {
+          try {
+            const metadata=JSON.parse(body);
+            const deps=entry.name==="composer.json"?["require","require-dev"]:["dependencies","devDependencies","optionalDependencies","peerDependencies"];
+            const packages={};
+            for(const section of deps) for(const key of Object.keys(metadata[section] || {})) packages[key]=true;
+            manifests.push(JSON.stringify(packages));
+          } catch {skipped++;}
+        } else manifests.push(body);
+      }
       if(workflow) workflows.push(body.split("\n").filter(l=>!l.trim().startsWith("#")).join("\n"));
       if(guidance) docs.push({rel,body,mtime:stat.mtimeMs});
     }

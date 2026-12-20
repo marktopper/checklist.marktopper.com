@@ -46,7 +46,10 @@ const releaseEvidence = (() => {
       if (!row || typeof row.key!=="string" || !byKey.has(row.key)) continue;
       const profile=["desktop","mobile","tablet","matrix","unspecified","ios","android","website"].includes(row.profile)?row.profile:null;
       const method=["browser","axe","lighthouse","journey","manifest","owner"].includes(row.method)?row.method:null;
-      const key=method && profile ? [row.key,method,profile].join(":") : row.key;
+      const segment=typeof row.segment==="string"?row.segment:"";
+      if(segment && (method!=="owner" || !["c162","c163","c164"].includes(row.key) ||
+          ownerReports.segmentOf(...segment.split(" "))!==segment)) continue;
+      const key=method && profile ? [row.key,method,profile,segment].filter(Boolean).join(":") : row.key;
       if (key!==id || !Object.hasOwn(labels,row.status) ||
         typeof row.details!=="string" || row.details.length>1000 ||
         typeof row.source!=="string" || row.source.length>100 ||
@@ -55,7 +58,7 @@ const releaseEvidence = (() => {
         typeof row.build!=="string" || row.build.length>100 ||
         typeof row.target!=="string" || row.target.length>2048 ||
         (row.target && (!isHttpUrl(row.target)||hasEmbeddedCredentials(row.target)||hasSensitiveUrlSuffix(row.target)))) continue;
-      output[id]={key:row.key,binding:typeof row.binding==="string"?row.binding.slice(0,512):null,profile,method,status:row.status,details:row.details,source:row.source,scope:row.scope,
+      output[id]={key:row.key,segment,binding:typeof row.binding==="string"?row.binding.slice(0,512):null,profile,method,status:row.status,details:row.details,source:row.source,scope:row.scope,
         expiresAt:Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,time:row.time,build:row.build,target:row.target,imported:row.imported===true};
     }
     return output;
@@ -100,7 +103,8 @@ const releaseEvidence = (() => {
       const status=incomplete && finding?.status==="pass" && !stale?"manual":stale?"historical":conflict?"warning":finding?.status || "manual";
       return {item,finding,status,stale,conflict,remaining,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
-        measured:current.some(r=>["pass","fail","warning"].includes(r.status))};
+        measured:item.phase==="First" ? current.some(r=>["pass","fail","warning"].includes(r.status)) :
+          !incomplete && current.length>0 && current.every(r=>["pass","fail","warning"].includes(r.status))};
     });
   }
   function store(records) {
@@ -110,7 +114,7 @@ const releaseEvidence = (() => {
       return notify("Set the release version and a clean website address in Settings before adding evidence.");
     const next={...clean(state.localEvidence)};
     for(const entry of records) {
-      const key=entry.method ? [entry.key,entry.method,entry.profile].join(":") : entry.key;
+      const key=entry.method ? [entry.key,entry.method,entry.profile,entry.segment].filter(Boolean).join(":") : entry.key;
       if(next[key]?.time>entry.time) return notify("A newer observation already exists. Import a current report.");
       next[key]={...entry,binding:scopeChecks.confirmationScope(state),time:entry.time || time,build:state.fields.version || "",target:stripQuery(state.websiteUrl||"")};
     }

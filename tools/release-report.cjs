@@ -30,7 +30,7 @@ function check(type,input) {
   if(type==="p75") {
     if(!number(b) || !Array.isArray(a) || !a.length || a.length>10000 || !a.every(number) ||
         !count(input.minimum) || input.minimum<1 || a.length<input.minimum ||
-        !token(input.window) || !["desktop","mobile","tablet"].includes(input.device)) return null;
+        !owner.segmentOf(input.device,input.window)) return null;
     return a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.75)-1]<=b;
   }
   if(!number(a)||!number(b)) return null;
@@ -51,24 +51,29 @@ function convert(doc,privateReport={}) {
   for(const entry of doc.observations) {
     const {id,time,profile,values}=entry;
     const rule=owner.rule(id);
+    const metric=rule && Object.keys(rule.fields).find(k=>rule.fields[k]==="p75");
+    const segment=metric?owner.segmentOf(values?.[metric]?.device,values?.[metric]?.window):"";
+    const key=id+":"+profile+":"+segment;
     if(!rule || !values || typeof values!=="object" || Array.isArray(values) ||
        Object.keys(values).some(key=>!Object.hasOwn(rule.fields,key)) ||
-       !count(time) || time<=0 || time>Date.now() || seen.has(id+":"+profile))
+       !count(time) || time<=0 || time>Date.now() || seen.has(key))
       throw Error("Check criterion, field names, profile, timestamp and duplicates.");
-    seen.add(id+":"+profile);
+    seen.add(key);
     if (id==="c097" && token(values.artifactCommit?.expected) && token(values.testsCommit?.expected) && values.artifactCommit.expected!==values.testsCommit?.expected)
       throw Error("Use one intended revision.");
     const facts={};
     const outcomes=Object.entries(rule.fields).map(([field,type])=>{
       const value=values[field];
-      const result=check(type,value);
+      const result=type==="candidate" ?
+        (token(value?.actual) ? value.actual===doc.build && (value.expected==null || value.expected===doc.build) : null) :
+        check(type,value);
       facts[field]={type,value,result};
       if(type==="p75" && Array.isArray(value?.actual) && value.actual.every(number))
         facts[field].percentile=value.actual.slice().sort((a,b)=>a-b)[Math.ceil(value.actual.length*.75)-1];
       return result===null?"unknown":result?"met":"missed";
     });
-    privateReport[id+":"+profile]=facts;
-    output.rows.push({id,profile,time,outcomes});
+    privateReport[key]=facts;
+    output.rows.push({id,profile,time,outcomes,...(segment?{segment}:{})});
   }
   owner.verify(output,doc.scope,doc.build);
   return output;

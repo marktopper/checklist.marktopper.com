@@ -54,7 +54,7 @@ const readinessRegister = ((rows) => {
   const features = {
     6:"Social cards",7:"Social cards", 8:"Social cards", 9:"Social cards", 11:"Structured data",
     16:"Sitemap",17:"Sitemap",18:"Sitemap",20:"Localization",21:"PWA",
-    25:"Downloads",28:"Domain migration",33:"Localization",34:"Localization",43:"Consent",
+    25:"Downloads",28:"Domain migration",31:"Sitemap",36:"Downloads",33:"Localization",34:"Localization",43:"Consent",
     49:"Dark theme",57:"Dialogs",60:"Data tables",61:"Video",112:"Accounts",
     113:"Accounts",114:"Accounts",115:"Accounts",122:"Payments",123:"Subscriptions",124:"Notifications",
     125:"Deep links",126:"Accounts",177:"Deep links",139:"Consent",161:"Analytics",185:"Notifications",

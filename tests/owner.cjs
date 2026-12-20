@@ -11,10 +11,11 @@ function sample(type) {
   if(type==="true") return true;
   if(type==="zero") return 0;
   if(["positive","count"].includes(type)) return 1;
+  if(type==="candidate") return {actual:build,expected:build};
   if(type==="eq") return {actual:"PRIVATE",expected:"PRIVATE"};
   if(type==="version") return {actual:"1.2.0",expected:"1.1.9"};
   if(["set","contains","subset"].includes(type)) return {actual:["PRIVATE"],expected:["PRIVATE"]};
-  if(type==="p75") return {actual:[2,4,3,1],minimum:4,window:"PRIVATE",device:"mobile",expected:3};
+  if(type==="p75") return {actual:[2,4,3,1],minimum:4,window:"2026-01-01/2026-01-28",device:"mobile",expected:3};
   return {actual:type==="greater"?2:1,expected:1};
 }
 function row(item) {
@@ -52,6 +53,11 @@ const mutation=(id,key,value)=>{
   next.values[key]=value;
   return owner.verify(convert(source([next])),scope,build)[0].status;
 };
+for(const item of items) {
+  for(const [key,type] of Object.entries(owner.rule(item.id).fields))
+    if(type==="candidate") assert.equal(mutation(item.id,key,{actual:"other",expected:"other"}),"fail",item.id);
+}
+assert.equal(mutation("c032","inaccessible",1),"unavailable");
 assert.equal(mutation("c098","pendingRequired",1),"fail");
 assert.equal(mutation("c100","version",{actual:"1.2",expected:"1.2.1"}),"fail");
 assert.equal(mutation("c107","approvedChecksum",{expected:"a",actual:"b"}),"fail");
@@ -84,6 +90,8 @@ try {
   assert.equal(noAI.tests[0].workflowHints,1);
   assert.equal(noAI.tests[1].dependencyHints,1);
   assert.equal(noAI.tests[1].workflowHints,0);
+  put("composer.json",'{"config":{"allow-plugins":{"pestphp/pest-plugin":true}}}');
+  assert.equal(inventory(dir,{owner:true}).tests[1].dependencyHints,0);
   assert.equal(noAI.deploymentWorkflowHints,1);
   const withAI=inventory(dir,{owner:true,ai:true});
   assert.equal(withAI.guidance.root[0].unresolved,1);
@@ -101,9 +109,18 @@ const receipt={format:"checklist-ci",version:1,scope,build,commit,profile:"websi
   requiredSuites:["unit"],minimumPct:80,changed:{commit,time,lines:10,covered:7,minimumPct:80},
   deployment:{time,workflowConfigured:true,build,commit,result:"failed"}};
 const ci=r=>owner.verify(convert(adapt(doc,r)),scope,build).map(row=>row.status);
+assert.equal(ci({...receipt,changed:{time,commit,covered:29,lines:100,minimumPct:29}})[2],"pass");
 assert.deepEqual(ci(receipt),["pass","pass","fail","fail"]);
 assert.deepEqual(ci({...receipt,runs:[suite,{...suite,result:"failed",time:time+100}]}),["fail","fail","fail","fail"]);
 assert.deepEqual(ci({...receipt,runs:[{...suite,executed:0}]}),["fail","fail","fail","fail"]);
 assert.throws(()=>ci({...receipt,runs:[suite,suite]}));
 assert.throws(()=>ci({...receipt,requiredSuites:["absent"]}));
 assert.throws(()=>ci({...receipt,build:"other"}));
+const first=doc.observations.find(r=>r.id==="c163");
+const second=structuredClone(first);
+second.values.fieldInpMs.device="desktop";
+second.values.fieldInpMs.expected=2;
+const segments=owner.verify(convert(source([first,second])),scope,build);
+assert.notEqual(segments[0].segment,segments[1].segment);
+assert.deepEqual(segments.map(r=>r.status),["pass","fail"]);
+assert.equal(mutation("c163","fieldInpMs",{...sample("p75"),window:"PRIVATE"}),"manual");

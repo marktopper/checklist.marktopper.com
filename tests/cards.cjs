@@ -25,6 +25,8 @@ for(const status of ["fail","warning","not_applicable","pass"]) {
 }
 const longScope={...project,platforms:["website"],websiteUrl:"https://sample.example/"+"a".repeat(1620),fields:{features:"b".repeat(440),version:"1"}};
 assert.equal(cards.clean([score(longScope,rows,[result])]).length,1);
+const snapshot=cards.clean([score(project,rows,[result])])[0];
+assert.deepEqual(snapshot.passed,["c001"]);
 const lab=[66,67,68,70,71].map(n=>({...result,item:{id:"c0"+n,severity:"review"},
   finding:{method:"lighthouse",profile:"desktop"}}));
 assert.ok(score(project,rows,lab).milestones.includes("Lab budgets met"));
@@ -53,6 +55,12 @@ async function exercise(browser) {
   await page.getByText("First review recorded",{exact:true}).waitFor();
   await click("Save review snapshot");
   assert.equal(await page.evaluate(()=>state.snapshots.length),1);
+  await page.evaluate(()=>{
+    state.snapshots[0].passed=["c089"];
+    state.snapshots[0].build="previous";
+    reviewCards.draw();
+  });
+  await page.getByText(/previous passes now needing attention c089/).waitFor();
   await page.fill("#card-label","Public Example");
   await page.check("#card-counts");
   await page.check("#card-social");

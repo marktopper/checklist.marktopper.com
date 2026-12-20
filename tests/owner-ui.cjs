@@ -53,10 +53,14 @@ const origin="http://127.0.0.1:8000";
     }
     const make=items=>convert({...doc,scopeConfirmed:true,observations:items});
     const status=()=>page.locator("#evidence-c097 summary strong").textContent();
+    const covered=()=>page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).evidenced);
+    const before=await covered();
     await submit(make(records.slice(0,1)));
+    assert.equal(await covered(),before);
     assert.equal(await status(),"Manual");
     await submit(make(records));
     assert.equal(await status(),"Passed");
+    assert.equal(await covered(),before+1);
     records[0].values.testsCommit.actual="OTHER";
     await submit(make(records));
     assert.equal(await status(),"Needs review");

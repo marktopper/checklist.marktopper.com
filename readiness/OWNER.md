@@ -14,7 +14,7 @@ umask 077
 node tools/release-report.cjs checklist-input.json private-details.json > summary.json
 ```
 
-5. Import **summary.json** in Evidence and confirm the count. Only the build, scope fingerprint, criterion IDs, timestamps, profile and condition outcomes enter the summary. Public cards disclose no underlying observations. Imports expire after 24 hours and require fresh evidence for a new build or scope. One current result per criterion and platform is retained. A fresh report replaces that entry. Consolidate devices and repeated observations within the platform before conversion. Include all required profiles. Multi-platform reviews stay open when any required platform is unknown. A downloaded backup can include private summaries. Provider sync excludes them.
+5. Import **summary.json** in Evidence and confirm the count. Only the build, scope fingerprint, criterion IDs, timestamps, profile, field metric device and date range, and condition outcomes enter the summary. Public cards disclose no underlying observations. Imports expire after 24 hours and require fresh evidence for a new build or scope. One current result per criterion and platform is retained, with a separate entry per device and date range for field metrics. A fresh report replaces that entry. Consolidate devices and repeated observations within the platform before conversion. Include all required profiles. Multi-platform reviews stay open when any required platform is unknown. A downloaded backup can include private summaries. Provider sync excludes them.
 
 ## Measurement rules
 
@@ -24,11 +24,12 @@ The template includes each criterion, field names and types. Use the owner polic
 |---|---|
 |true|Boolean recorded by a test or confirmed by a reviewer. Only true meets the condition.|
 |zero, count, positive|Nonnegative integer. Respectively must equal zero, record a sample count, or exceed zero.|
+|candidate|Supply the observed build under actual. The comparison target is always the template build. Resolve platform-specific identifiers to that label from approved release metadata first.|
 |eq, eqCount, eqPct|Object with actual and expected. Compare exact nonempty strings, counts or percentages from 0 to 100.|
 |set, contains, subset|Object with actual and expected arrays of unique nonempty labels. Require equality, all expected labels, or only allowed labels. Empty required sets are inconclusive.|
 |min, max, minPct, maxPct|Compare actual against expected minimum or maximum. Use nonnegative numbers. For percentages use 0 through 100.|
 |greater, version|Compare actual with expected prior build integer or numeric dotted version of up to four components. Other version policies require manual review.|
-|p75|Use a single device class, reporting window and a declared minimum sample count. Supply actual as a numeric sample array, expected as a budget, minimum as an integer, window as a label and device as desktop, tablet or mobile. The local converter uses nearest rank. No synthetic interaction or lab score substitutes for field INP.|
+|p75|Use a single device class, reporting window and a declared minimum sample count. Supply actual as a numeric sample array, expected as a budget, minimum as an integer, window as an inclusive YYYY-MM-DD/YYYY-MM-DD range and device as desktop, tablet or mobile. The local converter uses nearest rank. No synthetic interaction or lab score substitutes for field INP.|
 
 An example row for a tagged synthetic monitoring receipt follows. Use the exact time, expected build and actual receipt from the owner's chosen service. This example does not produce a live event.
 

@@ -48,6 +48,15 @@ async function exercise(browser) {
   await page.locator("#evidence-c016[open]").getByText("Unavailable",{exact:true}).waitFor();
   await page.getByText("Import an owner-run browser report",{exact:true}).click();
   page.on("dialog", d=>d.accept());
+  const field=await page.evaluate(()=>{
+    const input=["mobile","desktop"].map((device,i)=>({key:"c163",profile:"website",segment:device+" 2026-01-01/2026-01-28",
+      source:"Owner report",method:"owner",time:Date.now(),scope:device,details:"Test report",status:i?"pass":"fail"}));
+    releaseEvidence.store([input[0]]);
+    releaseEvidence.store([input[1]]);
+    const combined=releaseEvidence.results().find(r=>r.item.id==="c163");
+    return [combined.status,combined.conflict,combined.alternatives.length];
+  });
+  assert.deepEqual(field,["warning",true,1]);
   const doc={format:"checklist-browser",version:1,build:"1.1",target:"https://sample.example/",time:Date.now(),
     rows:[{id:66,source:"lighthouse",values:[3000,1200,2100],limit:2500,profile:"mobile"}]};
   await page.setInputFiles("[name=report]",{name:"summary.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(doc))});

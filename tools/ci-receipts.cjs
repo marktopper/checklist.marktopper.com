@@ -49,7 +49,7 @@ function adapt(template,receipt) {
     const {covered,lines,minimumPct,time,commit}=receipt.changed;
     if(commit!==receipt.commit || !Number.isSafeInteger(covered) || !Number.isSafeInteger(lines) ||
        covered<0 || lines<=0 || covered>lines) throw Error("Invalid change report");
-    add("changed",time,{changedLines:lines,coveredPct:eq(covered/lines*100,minimumPct)});
+    add("changed",time,{changedLines:lines,coveredPct:eq(covered*100/lines,minimumPct)});
   }
   if(receipt.deployment) {
     const d=receipt.deployment;

@@ -37,6 +37,7 @@ const reviewCards = (() => {
       r.manual<=r.manualTotal && r.evidenced<=r.total && r.open<=r.total && r.blockers<=r.total)
       .map(r=>({build:r.build,scope:r.scope,date:r.date,manual:r.manual,manualTotal:r.manualTotal,
         evidenced:r.evidenced,total:r.total,open:r.open,blockers:r.blockers,
+        passed:Array.isArray(r.passed)?r.passed.filter(k=>typeof k==="string" && /^c\d{3}$/.test(k)).slice(0,241):[],
         issues:Array.isArray(r.issues)?r.issues.filter(k=>typeof k==="string" && /^c\d{3}$/.test(k)).slice(0,241):[]}));
   }
   function format(metrics,options={}) {
@@ -88,11 +89,13 @@ const reviewCards = (() => {
     const prior=comparable.at(-1);
     const best=comparable.reduce((n,r)=>Math.max(n,r.evidenced),0);
     const fixed=prior ? prior.issues.filter(id=>m.passed.includes(id)).length : 0;
+    const regressions=prior?m.issues.filter(id=>prior.passed.includes(id)):[];
     const badges=[...m.milestones];
     if(history.length) badges.push("First review recorded");
     if(new Set(history.map(r=>r.build)).size>=3) badges.push("Three versions reviewed");
     const changes=prior ? "Compared with "+esc(prior.build)+" · "+(m.evidenced-prior.evidenced)+" net observations · "+fixed+
-      " previous issues now passing · best prior coverage "+best+"/"+m.total : "Save a review, then change the build to compare the same scope.";
+      " previous issues now passing · "+(prior.passed.length?
+      "previous passes now needing attention "+(regressions.join(", ") || "none"):"no comparable passing IDs")+" · best prior coverage "+best+"/"+m.total : "Save a review, then change the build to compare the same scope.";
     return '<section><h2>Private progress</h2><p>'+m.evidenced+'/'+m.total+' evidenced · '+m.manual+'/'+m.manualTotal+
       ' manually confirmed · '+m.blockers+' unresolved blockers</p><p>'+changes+'</p>'+
       '<p class="milestones">'+badges.map(b=>'<span>'+esc(b)+'</span>').join(" ")+'</p>'+

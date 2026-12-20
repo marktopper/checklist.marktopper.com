@@ -13,13 +13,25 @@ const ownerReports=(()=>{
     if(item.platform==="Mobile") return ["ios","android"].includes(profile);
     return item.platform==="All" || item.platform.toLowerCase()===profile;
   }
+  function segmentOf(device,window) {
+    if(!["desktop","mobile","tablet"].includes(device) || typeof window!=="string" ||
+        !/^\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\d$/.test(window)) return "";
+    const [first,last]=window.split("/");
+    if(first>last || last>new Date().toISOString().slice(0,10) ||
+       ![first,last].every(d=>Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d)) return "";
+    return device+" "+window;
+  }
   function verify(doc,scope,build,allowed=profiles,now=Date.now()) {
     if(doc?.format!=="checklist-owner" || doc.version!==1 || !build?.trim() || build.length>100 ||
        doc.build!==build || doc.scope!==scope || !/^[a-f0-9]{64}$/.test(scope) ||
        !Array.isArray(doc.rows) || !doc.rows.length || doc.rows.length>1024) throw Error("Scope mismatch");
     const seen=new Set();
-    return doc.rows.map(({id,profile,time,outcomes})=>{
-      const key=id+":"+profile;
+    return doc.rows.map(({id,profile,time,outcomes,segment=""})=>{
+      const metric=["c162","c163","c164"].includes(id);
+      if(typeof segment!=="string" || (!metric && segment) ||
+         (segment && segmentOf(...segment.split(" "))!==segment) ||
+         (metric && !segment && outcomes?.[1]==="met")) throw Error("Invalid field segment");
+      const key=id+":"+profile+":"+segment;
       const contract=rule(id);
       if(!contract || !allowed.includes(profile) || !supports(byId.get(id),profile) || seen.has(key) ||
          !Number.isSafeInteger(time) || time<=0 || time>now+60000 ||
@@ -31,12 +43,13 @@ const ownerReports=(()=>{
       const gaps=names("missed"),unknown=names("unknown");
       const maintenance=["updates","backports"].includes(id);
       const uncertain=maintenance && fields.some((f,i)=>f!=="applied" && outcomes[i]!=="met");
-      const status=uncertain?"manual":gaps.length?"fail":unknown.length?"manual":"pass";
+      const blocked=id==="c032" && gaps.includes("inaccessible") && !gaps.includes("brokenLinks");
+      const status=blocked?"unavailable":uncertain?"manual":gaps.length?"fail":unknown.length?"manual":"pass";
       const details=names("met").length+" of "+fields.length+" conditions met. "+
           (gaps.length?"Review "+gaps.join(", ")+". ":"")+(unknown.length?"Unknown "+unknown.join(", ")+". ":"")+
           (uncertain?"No confirmed publisher match. Update status unknown. ":"")+
           "See the private report for measurements and thresholds.";
-      return {key:id,status,source:"Owner report",method:"owner",profile,time,scope:profile+" · "+byId.get(id).input,details};
+      return {key:id,status,source:"Owner report",method:"owner",profile,time,segment,scope:profile+" · "+byId.get(id).input+(segment?" · "+segment:""),details};
     });
   }
   async function identity() {
@@ -126,6 +139,6 @@ const ownerReports=(()=>{
       '<p id="reminder-status" role="status"></p>';
   }
   if(typeof window!=="undefined") window.setInterval(refresh,30000);
-  return {rule,supports,verify,template,identity,load,download,form,remind,refresh};
+  return {rule,segmentOf,supports,verify,template,identity,load,download,form,remind,refresh};
 })();
 if(typeof module!=="undefined") module.exports=ownerReports;

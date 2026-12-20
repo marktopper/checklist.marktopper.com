@@ -42,10 +42,10 @@ const reportContracts = (() => {
 100 version:version buildNumber:greater|Advance the release version and build number relative to the prior distribution.
 101 flavor:eq environment:eq|Select the intended production build profile and regenerate the package.
 102 independentBuilds repeatDigest:eq|Pin toolchain inputs and compare repeat build outputs under the same conditions.
-103 inventoryBuild:eq inventoryGenerated inventoryCurrent|Create an inventory tied to this artifact and check its generation date.
+103 inventoryBuild:candidate inventoryGenerated inventoryCurrent|Create an inventory tied to this artifact and check its generation date.
 104 licenses:subset|Review every unapproved license and update the package or approved policy.
 105 packagedNotices:contains|Include all required attribution files in the release artifact.
-106 signatureVerified publisher:eq signedBuild:eq|Use the approved signing process and regenerate the platform verification report.
+106 signatureVerified publisher:eq signedBuild:candidate|Use the approved signing process and regenerate the platform verification report.
 107 approvedChecksum:eq artifact:eq|Verify the original release artifact and publish only the approved build.
 108 testedCommit:eq successfulSuites:contains unexpectedSkips=0 coveragePct:minPct|Run missing suites and resolve skips or regressions against the agreed minimum.
 109 retryRecoveries=0|Review first-attempt failures even when the final run passes.
@@ -81,7 +81,7 @@ const reportContracts = (() => {
 139 consentPlanRecorded unexpectedBeforeConsent=0 unexpectedAfterOptOut=0|Stop nonessential events until the recorded choice allows them.
 140 privacyActionLinks:contains|Publish instructions for accessing, exporting and deleting data.
 141 cleanupSucceeded oldestRetainedHours:max|Review the cleanup job and its approved retention window.
-142 reviewedBuild:eq controlApprovals:contains|Collect current internal control decisions for this build.
+142 reviewedBuild:candidate controlApprovals:contains|Collect current internal control decisions for this build.
 143 environmentLabels:set|Restore approved nonsecret deployment labels and verify the build configuration.
 144 rehearsalComplete schema:eq rowCount:eqCount|Rehearse migrations against a disposable copy and compare counts.
 145 backupSucceeded backupAgeHours:max|Run the approved backup routine and check the successful completion time.
@@ -89,9 +89,9 @@ const reportContracts = (() => {
 147 knownGoodAvailable procedureRehearsed recoveredBuild:eq|Retain the known-good artifact and validate its recovery instructions.
 148 renewalConfirmed remainingDays:min|Check the renewal plan and expiry date with the certificate owner.
 149 registrarConfirmed remainingDays:min|Confirm the domain support horizon with the registrar account owner.
-150 syntheticEventReceived eventBuild:eq|Send a synthetic event in the approved environment and check the receipt in the existing monitoring tool.
-151 readableSource resolvedBuild:eq|Associate release symbols with the correct build and inspect a synthetic trace.
-152 reportedBuild:eq reportedEnvironment:eq|Align monitoring release tags with the deployed build.
+150 syntheticEventReceived eventBuild:candidate|Send a synthetic event in the approved environment and check the receipt in the existing monitoring tool.
+151 readableSource resolvedBuild:candidate|Associate release symbols with the correct build and inspect a synthetic trace.
+152 reportedBuild:candidate reportedEnvironment:eq|Align monitoring release tags with the deployed build.
 153 testAlertReceived receiver:eq|Rehearse alert routing to a designated test receiver.
 154 windowComplete uptimePct:minPct|Investigate outages in the selected window and restore the availability target.
 155 comparableWindow p95Ms:max|Compare slow operations in equivalent windows and address latency regressions.
@@ -118,9 +118,9 @@ const reportContracts = (() => {
 176 generatedPackages:contains|Generate the required device variants from the signed bundle.
 177 ownedConfiguration verifiedLinkDeclarations:set|Reconcile app links with the owner-controlled association document.
 178 iconVariants:contains incorrectDimensions=0|Supply correctly sized icons for each distribution channel.
-179 symbolBuild:eq symbolsPresent|Associate the matching symbol or mapping file with the final build.
+179 symbolBuild:candidate symbolsPresent|Associate the matching symbol or mapping file with the final build.
 229 milestone:eq openBlockers=0|Resolve blocking issues or obtain a documented release decision before rollout.
-230 approvedBuild:eq approvals:contains|Obtain the required reviewer decisions for this release.
+230 approvedBuild:candidate approvals:contains|Obtain the required reviewer decisions for this release.
 231 freezeCalendarCurrent freezeOverlaps=0|Move the planned release outside the configured freeze periods.
 232 rosterAvailable uncoveredMinutes=0|Fill coverage gaps for rollout and observation windows.
 233 rolloutPct:eqPct flag:eq|Align the release flag and rollout percentage with the approved plan.
@@ -129,17 +129,17 @@ const reportContracts = (() => {
 236 activeClients:positive versionsCounted:eqCount adoptionPct:minPct|Compare version adoption by platform before retiring older releases.
 237 comparableWindow completionPct:minPct|Review affected funnel steps with the release owner.
 238 comparableWindow issueCount:max unexpectedCategories=0|Review new support categories and changes in issue volume.
-239 readOnlyJourneys observedRelease:eq successfulJourneys:contains|Inspect the approved owner-run post-release smoke results.
+239 readOnlyJourneys observedRelease:candidate successfulJourneys:contains|Inspect the approved owner-run post-release smoke results.
 240 comparableRelease newFailures=0|Review changed failure IDs against the previous comparable release.
 241 deferredFindings:count missingOwners=0 missingDueDates=0|Assign each deferred item an owner and review date.
-review reviewComplete reviewedBuild:eq|Have the owner review the signed-off report for this release.
+review reviewComplete reviewedBuild:candidate|Have the owner review the signed-off report for this release.
 status routeConfirmed testReceiverReached|Maintain a tested communications route and an alternate contact.
-telemetry observedBuild:eq windowComplete|Confirm reporting for the full selected window.
+telemetry observedBuild:candidate windowComplete|Confirm reporting for the full selected window.
 funnel plannedEvents:set duplicates=0|Check event deduplication and the expected flow.
 email sandbox delivered|Check a synthetic inbox receipt in a controlled environment.
 feedback routeConfirmed|Confirm the feedback channel and triage owner.
 changed changedLines:positive coveredPct:minPct|Add tests for changed behavior and compare coverage with the target.
-deploy workflowConfigured deployedBuild:eq deploySucceeded|Verify the deployment record separately from workflow configuration.
+deploy workflowConfigured deployedBuild:candidate deploySucceeded|Verify the deployment record separately from workflow configuration.
 php setup configuration testFiles invocation latestRun passed unexpectedSkips=0 coveragePct:minPct|Review PHP suite discovery, workflow and the most recent matching test results independently.
 js setup configuration testFiles invocation latestRun passed unexpectedSkips=0 coveragePct:minPct|Check JavaScript suite discovery and inspect matching CI results.
 other setup configuration testFiles invocation latestRun passed unexpectedSkips=0 coveragePct:minPct|Check native or alternative test tooling and its matching run receipt.
