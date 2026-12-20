@@ -27,3 +27,18 @@ The reader records skipped link counts on each page. A previous-origin compariso
 [page-evidence.cjs](../../tools/page-evidence.cjs) reads an existing Playwright page in a scoped owner test. Call `inspectPage(page, {scopeConfirmed:true, build, target, url, status})` only after independently establishing control, scope and a successful navigation. Pass the approved clean HTTPS target and exact current URL plus the actual HTTP status. See [the sample](web.cjs) for use with the [browser converter](../../tools/browser-report.cjs). The reader neither opens a destination nor triggers a navigation. The owner remains responsible for blocking external requests in the test context.
 
 Keep the returned page metadata, fragments and links private. It excludes other origins and query-bearing destinations. Review skipped counts, custom routes and link roles before using it. Supply observed status codes only from the approved run. Never assume a link works because it is present. Use separate observations for protected pages, redirects and ambiguous routes. Only import the sanitized summaries. A structural image hint cannot assess the meaning of alternative text.
+
+## Android and Linux
+
+Use the same loopback server and Node dependencies as above. Set JAVA_HOME to a JDK 17 home and install Maven 3.9 and unzip. The Maven step downloads Android 15, Robolectric and JUnit dependencies from Maven Central and Google. Only the Java test stage runs offline. Use a disposable Maven cache if desired. Docker Desktop must be running locally with its desktop-linux context and support for linux/amd64. The three pinned images must already be present. To prepare them separately on a clean machine, run the following from the repository root.
+
+```sh
+node -e 'console.log(Object.values(require("./tests/samples/platforms.cjs").images).join("\n"))' |
+  while read -r image; do docker --context desktop-linux pull --platform linux/amd64 "$image"; done
+```
+
+Run `node tests/samples/checklist.cjs --platforms` for the Android and Linux Guest import rehearsal. Run `node tests/samples/platforms.cjs --android` or `node tests/samples/platforms.cjs --linux` for individual tests without Chrome or a web server.
+
+- **Android** runs an Activity under Robolectric at API 35. A phone stops and resumes a draft. A tablet switches from 800 × 1200 to 1200 × 800 at mdpi with explicit activity recreation. The broken sample loses its selection, draft and scroll position. The repaired sample restores them. These are JVM simulations of lifecycle and view behavior. Hardware, installed APKs, live split-screen resizing and OS-driven rotation still require separate testing.
+- **Linux** builds disposable Debian packages in three offline amd64 containers without host mounts. It checks metadata and a single unversioned dependency on Debian 12, Debian 13 and Ubuntu 22.04. A deliberately broken candidate declares an absent runtime. A repaired candidate upgrades the installed 1.0 package to 1.1 and preserves a synthetic draft. The script tests relaunch and purge, then Docker removes the container. Run through the Node launcher only. The sample is a CLI package. Graphical sessions, desktop VMs, other architectures and other package formats are outside this run.
+- **Guest** imports both variants in sequence. Broken results must fail c181, c195, c196 and c206. Android passes stay manual pending physical confirmation. Only the Linux packaging criterion can pass on this evidence. No reports or app binaries are published.

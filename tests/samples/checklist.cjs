@@ -27,7 +27,11 @@ async function workspace(browser,platforms) {
   });
   const click=name=>page.getByRole("button",{name,exact:true}).first().click();
   await page.goto(local);
-  for(const name of platforms) await page.getByText(name,{exact:true}).click();
+  for(const name of platforms) {
+    const input=page.locator('input[name=platform][value="'+name.toLowerCase()+'"]');
+    await input.locator("..").click();
+    assert.ok(await input.isChecked(),name);
+  }
   await page.fill("[name=product]","Pocket local sample");
   await page.fill("[name=version]","1.1");
   if(platforms.includes("Website"))await page.fill("[name=url]",origin);
@@ -126,10 +130,38 @@ async function apple(browser) {
   for(const id of ["c207","c215"])await check(id,"Manual",/macos physical/);
   await finish();
 }
+async function platforms(browser,devices,packages) {
+  const {template,submit,check,finish}=await workspace(browser,["Android","Tablet","Desktop"]);
+  const {scope,build}=template;
+  for(const variant of ["broken","repaired"]) {
+    const broken=variant==="broken";
+    const samples=[...devices[variant],...packages[variant]];
+    const targets=samples.map(({observed,time,...target})=>target);
+    const runs=samples.map(({policy,...run})=>({...run,build}));
+    const plan={format:"checklist-native-plan",version:1,scope,build,targets};
+    const receipt={format:"checklist-native-results",version:1,scope,build,runs};
+    const doc=nativeReport(template,plan,receipt);
+    assert.deepEqual(doc.rows.map(r=>r.id).sort(),["c181","c195","c196","c206"]);
+    const expected={
+      c181:["met","met","missed"],c195:["met","missed","missed"],
+      c196:["met","missed","missed"],c206:["met","met","missed","met"]
+    };
+    for(const row of doc.rows)
+      assert.deepEqual(row.outcomes,broken?expected[row.id]:expected[row.id].map(()=>"met"),row.id);
+    await submit(doc);
+    for(const id of ["c181","c195","c196"])await check(id,broken?"Failed":"Manual",/Emulation only/);
+    await check("c206",broken?"Failed":"Passed",/linux artifact/);
+  }
+  await finish();
+}
+
 (async()=>{
+  const {android,linux}=require("./platforms.cjs");
+  const matrix=process.argv.includes("--platforms")?[android(),linux()]:null;
   const browser=await chromium.launch({channel:"chrome"});
   try {
-    await website(browser);
+    if(matrix)await platforms(browser,...matrix);
+    else await website(browser);
     if(process.argv.includes("--apple"))await apple(browser);
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
