@@ -15,6 +15,8 @@ const value=type=>{
   if(type==="p95") return {actual:[100,200,300],minimum:3,expected:300};
   if(type==="zero") return 0;
   if(type==="positive") return 5;
+  if(type.startsWith("baseline")) return {actual:15,prior:15};
+  if(type==="prior") return {actual:"2.3",expected:"2.3"};
   if(type==="eq") return {actual:"X",expected:"X"};
   if(["contains","set","exactList"].includes(type)) return {actual:["X"],expected:["X"]};
   return {actual:15,expected:15};
@@ -66,3 +68,11 @@ assert.throws(run);
 receipt.runs.pop();
 assert.throws(run);
 console.log("49 native and store checks across "+template.observations.length+" platform combinations, emulation, device aggregation and redaction passed.");
+const override=(id,fields)=>evaluate({...one(id),values:{...one(id).values,...fields}}).status;
+for(const id of ["c209","c226","c228"])
+  assert.equal(override(id,{previousBuild:{actual:build,expected:build}}),"fail");
+assert.equal(override("c226",{crashFreePct:{actual:96,expected:95}}),"manual");
+assert.equal(override("c226",{crashFreePct:{actual:96,prior:98}}),"fail");
+assert.equal(override("c228",{launchMs:{actual:160,prior:150}}),"fail");
+assert.throws(()=>override("c213",{registeredTypes:{actual:["X","Y"],expected:["X","Y"]}}));
+assert.throws(()=>override("c224",{availableProducts:{actual:["Y"],expected:["Y"]}}));

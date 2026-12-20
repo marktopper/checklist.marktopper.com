@@ -91,6 +91,16 @@ const origin="http://127.0.0.1:8000";
     await button("Cancel reminder");
     await page.getByText("No reminder for this build.").waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await button("New release");
+    await page.getByText("Tablet",{exact:true}).click();
+    await page.fill("[name=product]","Only tablet");
+    await page.click("#create");
+    await button("Evidence");
+    for(let i=220;i<=228;i++)
+      assert.match(await page.locator("#evidence-c"+i+" button").first().getAttribute("onclick"),/10-4/);
+    await page.locator("#evidence-c220 summary").click();
+    await page.locator("#evidence-c220 button").first().click();
+    assert.match(await page.locator(".row.chosen").textContent(),/Store compatibility/);
     assert.equal(uploads,0);
     assert.deepEqual(errors,[]);
     console.log("Owner template, platform gaps, conflicts, wrong scope, reminder and local persistence passed.");

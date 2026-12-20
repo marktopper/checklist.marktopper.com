@@ -41,6 +41,7 @@ function nativeReport(template,plan,receipt,details={}) {
         const actual=observed[key];
         if(scalar.has(type)) values[key]=actual;
         else if(type==="candidate") values[key]={actual};
+        else if(type.startsWith("baseline")) values[key]={actual,prior:limits[key]?.prior};
         else if(type==="p95") values[key]={actual,minimum:limits[key]?.minimum,expected:limits[key]?.limit};
         else values[key]={actual,expected:limits[key]};
       }

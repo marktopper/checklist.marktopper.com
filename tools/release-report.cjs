@@ -13,6 +13,11 @@ function check(type,input) {
   if(type==="positive") return count(input)?input>0:null;
   if(!input || typeof input!=="object" || Array.isArray(input)) return null;
   const {actual:a,expected:b}=input;
+  if(["baselineMinPct","baselineMax"].includes(type)) {
+    if(!number(a)||!number(input.prior)) return null;
+    if(type==="baselineMinPct") return a>100||input.prior>100?null:a>=input.prior;
+    return a<=input.prior;
+  }
   if(type==="eq") return token(a)&&token(b)?a===b:null;
   if(type==="version") {
     const valid=v=>token(v)&&/^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){0,3}$/.test(v);
@@ -71,10 +76,18 @@ function convert(doc,privateReport={}) {
     if(id==="c207" && list(values.installedArchitectures?.expected) && list(values.launchedArchitectures?.expected) &&
         !check("set",{actual:values.installedArchitectures.expected,expected:values.launchedArchitectures.expected}))
       throw Error("Use the same architecture matrix for launch and installation.");
+    if(id==="c213" && list(values.registeredTypes?.expected) && list(values.openedTypes?.expected) &&
+        !check("set",{actual:values.registeredTypes.expected,expected:values.openedTypes.expected}))
+      throw Error("Compare the same supported types for both registration and opening.");
+    if(id==="c224" && list(values.availableProducts?.expected) && list(values.purchaseIds?.expected) &&
+        !check("subset",{actual:values.availableProducts.expected,expected:values.purchaseIds.expected}))
+      throw Error("Available products must belong to the approved catalogue.");
     const facts={};
     const outcomes=Object.entries(rule.fields).map(([field,type])=>{
       const value=values[field];
-      const result=type==="candidate" ?
+      const result=type==="prior" ? (token(value?.actual) && token(value.expected) ?
+        value.actual!==doc.build && value.actual===value.expected : null) :
+        type==="candidate" ?
         (token(value?.actual) ? value.actual===doc.build && (value.expected==null || value.expected===doc.build) : null) :
         check(type,value);
       facts[field]={type,value,result};

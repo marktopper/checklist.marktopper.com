@@ -257,7 +257,8 @@ const releaseEvidence = (() => {
     root.innerHTML=[...groups].map(([heading,items])=>'<section><h2>'+esc(heading)+'</h2>'+items.map(detail).join("")+'</section>').join("") || "<p>No matching evidence.</p>";
   }
   function detail({item,finding,status,stale,source,time,build,alternatives,conflict,remaining}) {
-    const [section]=item.anchor.split("-");
+    const anchor=item.platform==="Mobile and tablet" && !state.platforms.some(p=>p==="ios" || p==="android") ? "10-4" : item.anchor;
+    const [section]=anchor.split("-");
     const warning=stale?"Historical or unverified · Observed "+esc(labels[finding.status])+" · ":"";
     return '<details id="evidence-'+item.id+'"><summary>'+esc(item.label)+'<strong class="'+
       (status==="pass"?"Passed":["warning","fail"].includes(status)?"Attention":"")+'">'+esc(labels[status])+'</strong></summary>'+
@@ -273,7 +274,7 @@ const releaseEvidence = (() => {
         esc(r.time?new Date(r.time).toLocaleString():"No time")+" · "+esc(r.status)+" · "+esc(r.details)+'</p>').join("")+
       '<p>'+esc(item.impact)+' '+esc(item.uncertainty)+'</p>'+
       '<p>'+esc(item.remediation)+'</p><footer><a target="_blank" rel="noopener noreferrer" href="'+esc(item.guide)+'">Free guide ↗</a>'+
-      '<button onclick="openGroup('+section+',&quot;'+item.anchor+'&quot;)">Review checklist row</button></footer>'+
+      '<button onclick="openGroup('+section+',&quot;'+anchor+'&quot;)">Review checklist row</button></footer>'+
       recommendations.advice(item,finding && {...finding,source},stale || conflict)+'</details>';
   }
   function openItem(id) {

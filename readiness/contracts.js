@@ -176,7 +176,7 @@ backports publisher:eq distribution:eq release:eq package:eq fixedBuild:eq backp
 206 distributionVersions:contains requiredMetadata:contains unresolvedDependencies=0 packagedBuild:candidate|Complete package metadata and ensure declared dependencies resolve on the supported image.
 207 installedArchitectures:contains launchedArchitectures:contains|Provide tested packages for each supported processor family.
 208 cleanMachine installed firstScreen:eq installedBuild:candidate|Include prerequisites and rehearse a clean install in an isolated machine.
-209 previousBuild:eq upgraded preferences:set installedBuild:candidate|Preserve preferences during migration from the supported prior build.
+209 previousBuild:prior upgraded preferences:set installedBuild:candidate|Preserve preferences during migration from the supported prior build.
 210 testChannel offeredBuild:candidate installedBuild:candidate relaunched|Align the approved test channel with the intended signed update and verify relaunch.
 211 interrupted recovered runnableBuild:eq|Preserve a runnable version during interruption and resume the approved update.
 212 removedApplication retentionChoice:eq retainedFiles:exactList|Implement the documented uninstall choice and inspect remaining synthetic files.
@@ -193,9 +193,9 @@ backports publisher:eq distribution:eq release:eq package:eq fixedBuild:eq backp
 223 submissionBuild:candidate storefronts:set|Match the selected storefronts to the approved launch regions.
 224 submissionBuild:candidate purchaseIds:set availableProducts:exactList|Reconcile product identifiers and availability with the approved catalogue.
 225 submissionBuild:candidate feedbackReviewed unassignedBlockingItems=0|Assign each blocking beta report and schedule follow-up.
-226 observedBuild:candidate comparableWindow sessions:positive crashFreePct:minPct|Compare equivalent populations and review regressions with the release owner.
+226 observedBuild:candidate previousBuild:prior comparableWindow sessions:positive priorSessions:positive crashFreePct:baselineMinPct|Compare equivalent populations and review regressions with the release owner.
 227 observedBuild:candidate deviceClasses:contains sessions:positive worstAnrPct:maxPct|Inspect owner-provided Android diagnostics for each supported device class.
-228 observedBuild:candidate comparableWindow sessions:positive hangRate:max launchMs:max|Compare hang and launch measurements against the prior build on equivalent devices.`);
+228 observedBuild:candidate previousBuild:prior comparableWindow sessions:positive priorSessions:positive hangRate:baselineMax launchMs:baselineMax|Compare hang and launch measurements against the prior build on equivalent devices.`);
   return {next,later,parse};
 })();
 if(typeof module!=="undefined") module.exports=reportContracts;
