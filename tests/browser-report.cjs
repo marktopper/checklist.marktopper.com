@@ -72,4 +72,16 @@ const runtimeCheck=observations=>verify(invalidTrace({runtime:{renderMs:100,time
 assert.deepEqual(runtimeCheck({}),["manual","manual"]);
 assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:[],refreshPath:"/other"}),["fail","fail"]);
 assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:["a"],refreshPath:"/",refreshVisibleElements:["a"]}),["pass","pass"]);
+const sampleState=(data,key)=>verify(invalidTrace(data),project).find(r=>r.key===key).status;
+for (const status of [204,205,206]) {
+  const links=[{kind:"privacy",to:"/policy",requiresLogin:false,status},{kind:"canonical",to:"/",redirects:0,status}];
+  for (const key of ["c013","c019"]) assert.equal(sampleState({links},key),"manual");
+  assert.equal(sampleState({manifest:{parsed:true,startStatus:status,icons:[{status}]}}, "c021"),"manual");
+  assert.equal(runtimeCheck({requiredElements:["a"],refreshPath:"/",refreshVisibleElements:["a"],refreshedStatus:status})[1],"manual");
+}
+assert.equal(sampleState({resources:[{type:"api",url:"/content",status:204}]},"c039"),"pass");
+const schema={validJson:true,expectedType:"Article",actualType:"Article",required:["name"],present:["name"]};
+assert.equal(sampleState({structured:[schema]},"c011"),"pass");
+for(const invalid of [{validJson:"false"},{actualType:0},{expectedType:" "},{required:[1],present:[1]},{present:"name"}])
+  assert.equal(sampleState({structured:[{...schema,...invalid}]},"c011"),"manual");
 assert.equal(details.services["https://api.example 500"],1);

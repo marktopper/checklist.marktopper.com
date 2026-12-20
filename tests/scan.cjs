@@ -174,6 +174,18 @@ async function exercise(browser) {
   await click("Live scan");
   await page.getByText("Fixture 40",{exact:false}).first().waitFor();
   assert.equal(await page.evaluate(()=>state.websiteScan?.id),"job6");
+  assert.deepEqual(await page.evaluate(()=>{
+    const job=state.websiteScan, data=runs.get(project.id);
+    job.binding=scopeChecks.confirmationScope(state);
+    job.build=state.fields.version;
+    data.checks=[{key:"c001",label:"Preferred address",status:"pass",details:"Observed"}];
+    const measured=checked_at_unix=>{
+      data.latest={checked_at_unix};
+      return releaseEvidence.results().find(r=>r.item.id==="c001").measured;
+    };
+    const now=Math.floor(Date.now()/1000);
+    return [measured(now),measured(now-90000),measured(null),measured(now+90000)];
+  }),[true,false,false,false]);
   const measurements = await page.evaluate(() => {
     const old = {key:"alt", label:"Image alternatives", status:"warning", details:"One missing"};
     const changed = {...old,details:"Six missing"};

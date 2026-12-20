@@ -23,8 +23,9 @@ function inspectTrace(trace,config) {
     if(u.origin!==origin || u.username || u.password || u.search || u.hash || !value) throw Error("Unexpected route in trace.");
     return u.pathname;
   }
-  function status(code) {
+  function status(code,api=false) {
     if(!valid(code) || [401,403,407,429,451].includes(code) || code<100 || code>599) return null;
+    if (!api && code>=200 && code<300 && code!==200) return null;
     return code>=200 && code<300;
   }
   const byPath=new Map(trace.pages.map(p=>[route(p.path),p]));
@@ -33,7 +34,7 @@ function inspectTrace(trace,config) {
     const path=route(required);
     add(29,byPath.has(path)?status(byPath.get(path).status):false,path);
   }
-  if([...byPath.values()].some(p=>status(p.status)!==true || p.status===204 || p.status===205 || p.status===206))
+  if([...byPath.values()].some(p=>status(p.status)!==true))
     throw Error("Inspect complete successful pages only. Use the required route list for absent pages.");
   for(const field of ["title","description"]) {
     const groups=new Map();
@@ -66,7 +67,7 @@ function inspectTrace(trace,config) {
       add(targets[link.kind],result,context);
       if(link.fragment) {
         const ids=destination.origin===origin?byPath.get(destination.pathname)?.ids:null;
-        add(23,Array.isArray(ids)?ids.includes(link.fragment):null,context);
+        add(23,code===true && Array.isArray(ids) && typeof link.fragment==="string"?ids.includes(link.fragment):null,context);
       }
     }
     for(const alt of list(p.alternates)) {
@@ -97,9 +98,12 @@ function inspectTrace(trace,config) {
       }
     }
     for(const schema of list(p.structured)) {
-      add(11,!schema.validJson?schema.validJson===false?false:null:
-        !schema.expectedType || !list(schema.required).length?null:
-        schema.expectedType===schema.actualType && schema.required.every(k=>list(schema.present).includes(k)),path);
+      const name=s=>typeof s==="string" && s.trim().length>0 && s.trim()===s;
+      const fields=a=>Array.isArray(a) && a.every(name);
+      const comparable=schema.validJson===true && name(schema.expectedType) && name(schema.actualType)
+        && fields(schema.required) && schema.required.length>0 && fields(schema.present);
+      add(11,schema.validJson===false?false:comparable?
+        schema.expectedType===schema.actualType && schema.required.every(k=>schema.present.includes(k)):null,path);
     }
     if(p.runtime) {
       const r=p.runtime;
@@ -122,7 +126,7 @@ function inspectTrace(trace,config) {
       const u=new URL(asset.url,new URL(path,origin));
       if(!["https:","http:"].includes(u.protocol) || u.username || u.password) throw Error("Invalid resource address.");
       const context={path,type:asset.type,destination:u.origin+u.pathname,status:asset.status};
-      const code=status(asset.status);
+      const code=status(asset.status,asset.type==="api");
       const name=u.origin+" "+asset.type;
       const group=types.get(name)||{bytes:0,requests:0,unknownBytes:0};
       group.requests++;
@@ -133,6 +137,14 @@ function inspectTrace(trace,config) {
         add(39,code,context);
         const key=u.origin+" "+String(asset.status);
         services.set(key,(services.get(key)||0)+1);
+      }
+      if(asset.type!=="api" && code!==true) {
+        if(asset.type==="image") { add(24,code,context);add(72,null,context);add(73,null,context); }
+        if(asset.type==="font") add(76,null,context);
+        if(["style","script","text","html"].includes(asset.type)) add(74,null,context);
+        if(asset.type==="html" || asset.versioned===true) add(75,null,context);
+        if(u.origin!==origin) add(77,null,context);
+        continue;
       }
       if(asset.type==="image") {
         add(24,code===true?asset.decoded:code,{...context,element:asset.element});

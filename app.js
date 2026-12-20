@@ -1367,14 +1367,14 @@ const attention = (c) =>
   ["warning", "fail", "needs_attention"].includes(c.status);
 const staleReport = (report) => !!report && (
   report.binding !== scopeChecks.confirmationScope(state) || report.historical || !report.build || report.build !== state.fields.version ||
-  !report.checked_at_unix || Date.now() / 1000 - report.checked_at_unix > 86400
+  !Number.isSafeInteger(report.checked_at_unix) || report.checked_at_unix > Date.now()/1000 + 60 || Date.now() / 1000 - report.checked_at_unix > 86400
 );
 const findings = () =>
   (state.websiteScan ? runs.get(project.id)?.checks : (state.websiteAttempt || state.websiteReport)?.checks) || [];
 function retainedFindings() {
   const active = state.websiteScan;
   const report = active || state.websiteAttempt || state.websiteReport;
-  const stale = active ? !active.build || active.binding !== scopeChecks.confirmationScope(state) || active.build !== state.fields.version : staleReport(report);
+  const stale = staleReport(active ? {...active,checked_at_unix:runs.get(project.id)?.latest?.checked_at_unix} : report);
   const latest = findings().map((c) => ({...c, build:report?.build || "",
     observedAt:active ? runs.get(project.id)?.latest?.checked_at_unix : report?.checked_at_unix,
     label:(stale ? "Historical · " : "") + c.label, stale}));

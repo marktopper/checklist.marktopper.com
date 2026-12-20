@@ -50,9 +50,15 @@ const originalSource = (() => {
     const unfinished=/lorem ipsum|your company name|\[insert |coming soon/i.test(doc.textContent) ||
       select("a[href]").some(n=>resolve(n.getAttribute("href"))?.hostname==="example.com");
     info("c012",unfinished?"warning":"manual",unfinished?"Sample copy or links found. Proofread before launch.":"No common sample marker. Proofread the final text manually.");
-    const anchors=select('a[href^="#"]').map(a=>a.getAttribute("href").slice(1)).filter(Boolean);
-    const missing=anchors.filter(id=>{try{return !doc.getElementById(decodeURIComponent(id));}catch{return true;}});
-    info("c023",missing.length?"warning":anchors.length?"pass":"not_applicable",missing.length+" unresolved fragments among "+anchors.length+" same-document links.");
+    const anchors=select('a[href*="#"]').map(a=>a.getAttribute("href")).filter(href=>href.split("#").slice(1).join("#"));
+    let unknown=0,missing=0;
+    for(const href of anchors) {
+      const resolved=resolve(href);
+      if(!resolved || resolved.href.split("#")[0]!==page.href || !resolved.hash) {unknown++;continue;}
+      try { if(!doc.getElementById(decodeURIComponent(resolved.hash.slice(1)))) missing++; }
+      catch {unknown++;}
+    }
+    info("c023",missing?"warning":unknown?"manual":anchors.length?"pass":"not_applicable",missing+" unresolved fragments among "+(anchors.length-unknown)+" same-document links. "+unknown+" destinations need separate review.");
     const headings=select("h1,h2,h3,h4,h5,h6").map(n=>Number(n.nodeName[1]));
     info("c053",headings.filter(x=>x===1).length===1 && !headings.some((v,i)=>i && v>headings[i-1]+1)?"manual":"warning","Review heading levels and ensure the main heading names the page.");
     return {records,preview};

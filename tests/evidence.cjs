@@ -65,6 +65,9 @@ async function exercise(browser) {
   assert.match(await page.locator(".file-review pre").textContent(),/never-export <img>/);
   await source.click();
   await page.waitForFunction(()=>!document.querySelector(".file-review pre").textContent);
+  assert.deepEqual(await page.evaluate(()=>["/","/other","https://other.example/"].map(base=>
+    originalSource.analyze('<base href="'+base+'"><p id="a">A</p><a href="#a">A</a>',state.websiteUrl,"public").records.find(r=>r.key==="c023").status
+  )),["pass","manual","manual"]);
   const mixed=await page.evaluate(()=>{
     const counts=()=>reviewCards.summary(state,rows(),releaseEvidence.results());
     const before=counts();
