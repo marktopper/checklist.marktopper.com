@@ -3,6 +3,9 @@ const reviewCards = (() => {
   const home = "https://checklist.dots.to/";
   const formats = ["text","markdown","html"];
   const xml = input => String(input).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+  // Field populations, windows and device segments can change between builds.
+  // Never infer a regression or fix from an aggregate field ID.
+  const comparableId=id=>!["c162","c163","c164"].includes(id);
   function summary(data,manual,results) {
     const build = (data.fields.version || "").trim();
     const eligible = results.filter(r=>r.item.severity!=="info" &&
@@ -26,7 +29,7 @@ const reviewCards = (() => {
     return {
       build,date,scope:scopeChecks.scope(data),manual:confirmed.length,manualTotal:manual.length,
       evidenced:measured.length,total:eligible.length,blockers:blockers.length,open:open.length,
-      milestones,issues:open.map(r=>r.item.id),passed:measured.filter(r=>r.status==="pass").map(r=>r.item.id),
+      milestones,issues:open.map(r=>r.item.id).filter(comparableId),passed:measured.filter(r=>r.status==="pass").map(r=>r.item.id).filter(comparableId),
     };
   }
   function clean(history) {
@@ -37,8 +40,8 @@ const reviewCards = (() => {
       r.manual<=r.manualTotal && r.evidenced<=r.total && r.open<=r.total && r.blockers<=r.total)
       .map(r=>({build:r.build,scope:r.scope,date:r.date,manual:r.manual,manualTotal:r.manualTotal,
         evidenced:r.evidenced,total:r.total,open:r.open,blockers:r.blockers,
-        passed:Array.isArray(r.passed)?r.passed.filter(k=>typeof k==="string" && /^c\d{3}$/.test(k)).slice(0,241):[],
-        issues:Array.isArray(r.issues)?r.issues.filter(k=>typeof k==="string" && /^c\d{3}$/.test(k)).slice(0,241):[]}));
+        passed:Array.isArray(r.passed)?r.passed.filter(k=>typeof k==="string" && comparableId(k) && /^c\d{3}$/.test(k)).slice(0,241):[],
+        issues:Array.isArray(r.issues)?r.issues.filter(k=>typeof k==="string" && comparableId(k) && /^c\d{3}$/.test(k)).slice(0,241):[]}));
   }
   function format(metrics,options={}) {
     // All public text is constructed from an explicit allowlist. Only an
@@ -100,7 +103,7 @@ const reviewCards = (() => {
       ' manually confirmed · '+m.blockers+' unresolved blockers</p><p>'+changes+'</p>'+
       '<p class="milestones">'+badges.map(b=>'<span>'+esc(b)+'</span>').join(" ")+'</p>'+
       '<button onclick="reviewCards.save()">Save review snapshot</button><details><summary>How progress works</summary>'+
-      '<p>Evidence counts current measurements, including failures. Blockers include unverified critical rows. The attention count overlaps blockers. Optional policy files never earn points. Web and file observations expire after 24 hours or a build change. Review imported evidence again.</p>'+
+      '<p>Evidence counts current measurements, including failures. Blockers include unverified critical rows. The attention count overlaps blockers. Field metrics are excluded from fix and regression lists because populations and windows can differ. Optional policy files never earn points. Web and file observations expire after 24 hours or a build change. Review imported evidence again.</p>'+
       '<p>Confirm every row in a platform or accessibility section on this build to earn its milestone. Lab budgets require five current passing observations for loading, layout, blocking, transfer and requests. Saving reviews for one and three distinct versions earns personal milestones. Recording the same version again replaces its snapshot. The last 24 snapshots stay local.</p></details></section>';
   }
   function view() {

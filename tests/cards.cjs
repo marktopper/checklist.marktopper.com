@@ -27,6 +27,14 @@ const longScope={...project,platforms:["website"],websiteUrl:"https://sample.exa
 assert.equal(cards.clean([score(longScope,rows,[result])]).length,1);
 const snapshot=cards.clean([score(project,rows,[result])])[0];
 assert.deepEqual(snapshot.passed,["c001"]);
+for(const id of ["c162","c163","c164"]) {
+  const item={id,severity:"review"};
+  const field=score(project,rows,[{...result,item,status:"fail"}]);
+  assert.equal(field.open,1);
+  assert.deepEqual(field.issues,[]);
+  assert.deepEqual(score(project,rows,[{...result,item}]).passed,[]);
+  assert.deepEqual(cards.clean([{...snapshot,passed:[id]}])[0].passed,[]);
+}
 const lab=[66,67,68,70,71].map(n=>({...result,item:{id:"c0"+n,severity:"review"},
   finding:{method:"lighthouse",profile:"desktop"}}));
 assert.ok(score(project,rows,lab).milestones.includes("Lab budgets met"));

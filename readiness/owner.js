@@ -30,7 +30,7 @@ const ownerReports=(()=>{
       const metric=["c162","c163","c164"].includes(id);
       if(typeof segment!=="string" || (!metric && segment) ||
          (segment && segmentOf(...segment.split(" "))!==segment) ||
-         (metric && !segment && outcomes?.[1]==="met")) throw Error("Invalid field segment");
+         (metric && !segment)) throw Error("Invalid field segment");
       const key=id+":"+profile+":"+segment;
       const contract=rule(id);
       if(!contract || !allowed.includes(profile) || !supports(byId.get(id),profile) || seen.has(key) ||

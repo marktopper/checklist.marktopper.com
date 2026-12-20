@@ -29,7 +29,7 @@ The template includes each criterion, field names and types. Use the owner polic
 |set, contains, subset|Object with actual and expected arrays of unique nonempty labels. Require equality, all expected labels, or only allowed labels. Empty required sets are inconclusive.|
 |min, max, minPct, maxPct|Compare actual against expected minimum or maximum. Use nonnegative numbers. For percentages use 0 through 100.|
 |greater, version|Compare actual with expected prior build integer or numeric dotted version of up to four components. Other version policies require manual review.|
-|p75|Use a single device class, reporting window and a declared minimum sample count. Supply actual as a numeric sample array, expected as a budget, minimum as an integer, window as an inclusive YYYY-MM-DD/YYYY-MM-DD range and device as desktop, tablet or mobile. The local converter uses nearest rank. No synthetic interaction or lab score substitutes for field INP.|
+|p75|Use a single device class, reporting window and a declared minimum sample count. Supply actual as a numeric sample array, expected as a budget, minimum as an integer, window as an inclusive YYYY-MM-DD/YYYY-MM-DD range and device as desktop, tablet or mobile. The local converter uses nearest rank. An invalid or missing segment is rejected. For insufficient observations supply a valid device and window with actual set to null. No synthetic interaction or lab score substitutes for field INP.|
 
 An example row for a tagged synthetic monitoring receipt follows. Use the exact time, expected build and actual receipt from the owner's chosen service. This example does not produce a live event.
 

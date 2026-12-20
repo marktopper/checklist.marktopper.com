@@ -37,7 +37,7 @@ for(const item of items) {
   const entry=row(item);
   for(const key of Object.keys(entry.values)) {
     const bad=structuredClone(entry);
-    bad.values[key]=null;
+    bad.values[key]=entry.types[key]==="p75"?{...sample("p75"),actual:null}:null;
     const records=owner.verify(convert(source([bad])),scope,build);
     assert.equal(records[0].status,"manual",item.id+"."+key);
     assert.ok(records[0].details.includes(key));
@@ -123,4 +123,5 @@ second.values.fieldInpMs.expected=2;
 const segments=owner.verify(convert(source([first,second])),scope,build);
 assert.notEqual(segments[0].segment,segments[1].segment);
 assert.deepEqual(segments.map(r=>r.status),["pass","fail"]);
-assert.equal(mutation("c163","fieldInpMs",{...sample("p75"),window:"PRIVATE"}),"manual");
+assert.throws(()=>mutation("c163","fieldInpMs",{...sample("p75"),window:"PRIVATE"}));
+assert.throws(()=>mutation("c163","fieldInpMs",null));
