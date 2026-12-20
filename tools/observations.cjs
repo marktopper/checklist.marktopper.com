@@ -169,8 +169,8 @@ function inspectTrace(trace,config) {
   }
   for(const [provider,group] of providers) {
     const limit=trace.thirdPartyBudget;
-    const bytes=number(group.bytes,limit?.bytes);
-    const execution=number(group.executionMs,limit?.executionMs);
+    const bytes=valid(limit?.bytes)?group.bytes<=limit.bytes:null;
+    const execution=valid(limit?.executionMs)?group.executionMs<=limit.executionMs:null;
     add(77,bytes===false || execution===false?false:
       group.unknown || bytes===null || execution===null?null:true,provider);
   }

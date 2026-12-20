@@ -98,3 +98,5 @@ delete resources[0].executionMs;
 assert.equal(sampleState({resources},"c077"),"fail");
 resources[0].bytes=50;
 assert.equal(sampleState({resources},"c077"),"manual");
+resources[0].bytes=1e12;
+assert.equal(sampleState({resources},"c077"),"fail");
