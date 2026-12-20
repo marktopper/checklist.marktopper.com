@@ -47,8 +47,40 @@ function inspectTrace(trace,config) {
     for(const paths of groups.values()) add(26,byPath.size<2?null:paths.length===1,{field,paths});
   }
   const targets={privacy:13,support:14,canonical:19,internal:22,download:25};
+  const record=add;
+  const submitted=route(config.target);
   for(const [path,p] of byPath) {
+    // c001–c014 apply only to the submitted URL. Navigation and fragment
+    // observations still cover every owner-selected page.
+    const add=(id,outcome,context)=>{
+      if(id>14 || path===submitted)record(id,outcome,context);
+    };
     if(p.expectedPath) add(27,p.finalPath?route(p.finalPath)===route(p.expectedPath):null,path);
+    if("skippedLinks" in p && (!valid(p.skippedLinks)||p.skippedLinks>25000)) throw Error("Invalid skipped link count.");
+    if(config.previousOrigin && p.skippedLinks) {
+      const prior=p.previousMatch;
+      if(prior && (!valid(prior.count) || prior.count>p.skippedLinks))throw Error("Invalid previous origin count.");
+      const fingerprint=require("node:crypto").createHash("sha256").update(new URL(config.previousOrigin).origin).digest("hex");
+      const known=prior?.fingerprint===fingerprint?prior.count:0;
+      if(known)add(28,false,{path,matched:known});
+      if(p.skippedLinks>known)add(28,null,{path,skipped:p.skippedLinks-known});
+    }
+    const kinds={...targets,fragment:23,externalSupport:14,externalPrivacy:13,externalDownload:25,external:null};
+    if("skippedByKind" in p) {
+      if(!p.skippedByKind || typeof p.skippedByKind!=="object" || Array.isArray(p.skippedByKind) ||
+        !valid(p.skippedLinks))throw Error("Invalid skipped link breakdown.");
+      let total=0;
+      for(const [kind,count] of Object.entries(p.skippedByKind)) {
+        if(kind!=="fragment" && valid(count))total+=count;
+        if(!Object.hasOwn(kinds,kind) || !valid(count) || count>p.skippedLinks || total>p.skippedLinks)
+          throw Error("Invalid skipped link group.");
+        if(count && kinds[kind])add(kinds[kind],null,{path,skipped:count});
+        if(count && ["support","privacy","download"].includes(kind))add(22,null,{path,skipped:count});
+      }
+      if(total!==p.skippedLinks)throw Error("Every skipped destination must have a link group.");
+    } else if(p.skippedLinks) {
+      for(const id of new Set(Object.values(kinds))) if(id)add(id,null,{path,skipped:p.skippedLinks});
+    }
     for(const link of list(p.links)) {
       if(typeof link.to!=="string" || !link.to.trim()) throw Error("A link destination is missing.");
       const destination=new URL(link.to,new URL(path,origin));
@@ -58,6 +90,8 @@ function inspectTrace(trace,config) {
       if(config.previousOrigin) add(28,destination.origin!==new URL(config.previousOrigin).origin,context);
       if(!Object.hasOwn(targets,link.kind)) continue;
       const code=status(link.status);
+      if(destination.origin===origin && ["privacy","support","download"].includes(link.kind))
+        add(22,code,context);
       let result=code;
       if(code===true) {
         if(link.kind==="privacy") result=typeof link.requiresLogin==="boolean"?!link.requiresLogin:null;
@@ -66,8 +100,10 @@ function inspectTrace(trace,config) {
       }
       add(targets[link.kind],result,context);
       if(link.fragment) {
-        const ids=destination.origin===origin?byPath.get(destination.pathname)?.ids:null;
-        add(23,code===true && Array.isArray(ids) && typeof link.fragment==="string"?ids.includes(link.fragment):null,context);
+        const page=destination.origin===origin?byPath.get(destination.pathname):null;
+        const id=link.fragment;
+        const known=code===true && Array.isArray(page?.ids) && typeof id==="string" && !id.includes(":~:");
+        add(23,known?id.toLowerCase()==="top" || page.ids.includes(id) || list(page.namedAnchors).includes(id):null,context);
       }
     }
     for(const alt of list(p.alternates)) {
@@ -89,7 +125,7 @@ function inspectTrace(trace,config) {
         valid(image.minWidth) && valid(image.minHeight) && image.minWidth>0 && image.minHeight>0 ?
         image.width>=image.minWidth && image.height>=image.minHeight:null:ok,path);
     }
-    if(p.card) {
+    if(p.card && path===submitted) {
       const card=p.card;
       const type=["summary","summary_large_image","app","player"].includes(card.type);
       for(const field of ["title","description","image"]) {
@@ -175,7 +211,9 @@ function inspectTrace(trace,config) {
       group.unknown || bytes===null || execution===null?null:true,provider);
   }
   const observations=Array.from(byId,([id,entries])=>({id,source:"browser",profile:trace.profile,
-    time:trace.time,results:entries.map(e=>e.outcome)}));
+    time:trace.time,results:entries.map(e=>e.outcome),
+    extraUnknown:entries.reduce((sum,e)=>sum+(e.outcome==="unknown" && e.context?.skipped?e.context.skipped-1:0),0),
+    extraIssues:entries.reduce((sum,e)=>sum+(e.outcome==="fail" && e.context?.matched?e.context.matched-1:0),0)}));
   const privateDetails={byRoute:Object.fromEntries(byId),resources:Object.fromEntries(types),
     thirdParties:Object.fromEntries(providers),services:Object.fromEntries(services)};
   return {observations,privateDetails};

@@ -102,8 +102,10 @@ const releaseEvidence = (() => {
            other.segment===row.segment.replace(" emulated"," physical"))) row.stale=true;
       }
       const ranking=["fail","warning","unavailable","manual","not_detected","skipped","pass","not_applicable"];
-      choices.sort((a,b)=>Number(!!a.stale)-Number(!!b.stale) ||
-        ranking.indexOf(a.status)-ranking.indexOf(b.status));
+      const neutralHint=r=>item.markupHint && r.status==="manual" &&
+        (r.source==="Supplied source" && item.id!=="c023" || r.source==="Public response");
+      const priority=r=>neutralHint(r)?ranking.length:ranking.indexOf(r.status);
+      choices.sort((a,b)=>Number(!!a.stale)-Number(!!b.stale) || priority(a)-priority(b));
       const finding=choices[0];
       const stale=!!finding?.stale;
       const current=choices.filter(r=>!r.stale);
@@ -117,7 +119,7 @@ const releaseEvidence = (() => {
       return {item,finding,status,stale,conflict,remaining,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
         measured:item.phase==="First" ? current.some(r=>["pass","fail","warning"].includes(r.status)) :
-          !incomplete && current.length>0 && current.every(r=>["pass","fail","warning"].includes(r.status))};
+          !incomplete && current.length>0 && current.every(r=>neutralHint(r)||["pass","fail","warning"].includes(r.status))};
     });
   }
   function store(records) {
@@ -181,7 +183,7 @@ const releaseEvidence = (() => {
   }
   function originalForm() {
     return '<details class="file-review" ontoggle="if(!this.open){this.querySelector(\'form\').reset();this.querySelector(\'pre\').textContent=\'\'}"><summary>Review original HTML locally</summary>'+
-      '<p>Paste a complete, authorized page source with private values removed. No scripts run or links load. Only result summaries are saved. The text preview disappears when closed.</p>'+
+      '<p>Check search and social metadata, copy, links, forms, image descriptions, ARIA references, tables and captions. Paste a complete authorized source with private values removed. No scripts run or links load. Only summaries are saved. Close to clear the preview.</p>'+
       '<form autocomplete="off" onsubmit="event.preventDefault();releaseEvidence.source(this)">'+
       '<label class="field">Intended indexing<select name="intent"><option value="public">Public in search</option><option value="hidden">Exclude from search</option></select></label>'+
       '<label class="field">Original HTML · up to 512 KiB<textarea name="markup" spellcheck="false" maxlength="524288" required></textarea></label>'+

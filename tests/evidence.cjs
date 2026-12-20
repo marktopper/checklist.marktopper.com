@@ -72,6 +72,24 @@ async function exercise(browser) {
   await page.waitForSelector("#evidence-c001 .Passed");
   assert.match(await page.locator("#evidence-c023").textContent(),/1 unresolved/);
   assert.match(await page.locator(".file-review pre").textContent(),/never-export <img>/);
+  const issues='<main><h1>Page not found</h1><p>{{ account.title }}</p>'+
+    '<img alt="photo.jpeg"><button></button><input id="q"><table><tr><td>1</td></tr></table>'+
+    '<video></video><a aria-describedby="gone" href="#">Read</a></main>';
+  await form.locator("textarea").fill(issues);
+  await form.locator("input").check();
+  await click("Check source locally");
+  for(const id of ["030","034","050","051","055","059","060","061"]) {
+    assert.equal(await page.locator("#evidence-c"+id+" summary strong").textContent(),"Needs review",id);
+  }
+  const repaired='<main><h1>Notes</h1><a href="#missing">link</a><img alt=""><button>Save</button><label for="q">Note</label>'+
+    '<input id="q"><table><tr><th>Pin</th></tr><tr><td>1</td></tr></table>'+
+    '<video><track kind="captions" src="https://other.example/captions"></video></main>';
+  await form.locator("textarea").fill(repaired);
+  await form.locator("input").check();
+  await click("Check source locally");
+  for(const id of ["030","034","050","051","055","059","060","061"]) {
+    assert.equal(await page.locator("#evidence-c"+id+" summary strong").textContent(),"Manual",id);
+  }
   await source.click();
   await page.waitForFunction(()=>!document.querySelector(".file-review pre").textContent);
   assert.deepEqual(await page.evaluate(()=>["/","/other","https://other.example/"].map(base=>
@@ -110,6 +128,55 @@ async function exercise(browser) {
     return [stale.status,stale.stale,stale.alternatives.length,conflict.conflict,conflict.status,mismatch.measured];
   });
   assert.deepEqual(variants,["warning",false,2,true,"warning",false]);
+  const signals=await page.evaluate(()=>{
+    const binding=scopeChecks.confirmationScope(state);
+    const issue={key:"c051",label:"Labels",details:"Source hint",status:"manual"};
+    state.websiteReport={binding,checks:[issue],build:"1.1",checked_at_unix:Math.floor(Date.now()/1000)};
+    state.localEvidence["c051:axe:desktop"]={binding,key:"c051",details:"Axe",scope:"Desktop",status:"pass",
+      profile:"desktop",source:"Owner report",method:"axe",time:Date.now(),build:"1.1",target:state.websiteUrl};
+    const row=()=>releaseEvidence.results().find(r=>r.item.id==="c051");
+    const clean=row().status;
+    issue.status="warning";
+    const conflict=row();
+    delete state.localEvidence["c051:axe:desktop"];
+    state.websiteReport=null;
+    return [clean,conflict.status,conflict.conflict];
+  });
+  assert.deepEqual(signals,["pass","warning",true]);
+  const credit=await page.evaluate(()=>{
+    const binding=scopeChecks.confirmationScope(state);
+    state.websiteReport={binding,checks:[{key:"c059",label:"Image",details:"Source hint",status:"manual"}],
+      build:"1.1",checked_at_unix:Math.floor(Date.now()/1000)};
+    state.localEvidence["c059:owner:website"]={binding,key:"c059",details:"Owner measurement",scope:"Website",
+      status:"pass",profile:"website",source:"Owner report",method:"owner",time:Date.now(),build:"1.1",target:state.websiteUrl};
+    const row=releaseEvidence.results().find(r=>r.item.id==="c059");
+    const counted=reviewCards.summary(state,rows(),[row]).evidenced;
+    delete state.localEvidence["c059:owner:website"];
+    state.websiteReport=null;
+    return [row.status,row.measured,counted,row.alternatives.length];
+  });
+  assert.deepEqual(credit,["pass",true,1,2]);
+  const fragmentStatus=await page.evaluate(()=>{
+    const saved=state.localEvidence.c023;
+    const record=originalSource.analyze('<p id="ok">Link</p><a href="#ok">A</a><a href="/other#missing">B</a>',
+      state.websiteUrl,"public").records.find(r=>r.key==="c023");
+    state.localEvidence.c023={...saved,...record};
+    state.localEvidence["c023:browser:matrix"]={...saved,profile:"matrix",method:"browser",status:"pass",source:"Owner report"};
+    const status=releaseEvidence.results().find(r=>r.item.id==="c023").status;
+    state.localEvidence.c023=saved;
+    delete state.localEvidence["c023:browser:matrix"];
+    return status;
+  });
+  assert.equal(fragmentStatus,"manual");
+  assert.deepEqual(await page.evaluate(()=>originalSource.analyze(
+    '<pre><code><span>{{ draft }}</span></code></pre><a id="ok" href="#ok">Jump</a><map name="m"><area href="#absent"></map>',
+    state.websiteUrl,"public").records.filter(r=>["c023","c034"].includes(r.key)).map(r=>r.status)),["warning","manual"]);
+  assert.deepEqual(await page.evaluate(()=>[
+    '<label for="">Name</label><input>','<label><input></label>',
+    '<label for="other">Name<input></label>','<label>Name<input></label>',
+    '<label for="field">Name</label><input id="field">','<label><select><option>Choice</option></select></label>'
+  ].map(html=>originalSource.analyze(html,state.websiteUrl,"public").records.find(r=>r.key==="c051").status)),
+    ["warning","warning","warning","manual","manual","warning"]);
   assert.equal(network.length,count);
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("never-export")),false);
   for (const width of [390,768,1440]) {

@@ -73,6 +73,60 @@ assert.deepEqual(runtimeCheck({}),["manual","manual"]);
 assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:[],refreshPath:"/other"}),["fail","fail"]);
 assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:["a"],refreshPath:"/",refreshVisibleElements:["a"]}),["pass","pass"]);
 const sampleState=(data,key)=>verify(invalidTrace(data),project).find(r=>r.key===key).status;
+assert.equal(sampleState({links:[{kind:"download",to:"/file.txt",status:200,bytes:40,mediaType:"text/plain",
+  expectedType:"text/plain"}],skippedLinks:3,skippedByKind:{download:3}},"c025"),"manual");
+const cardsOnly=aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>({...trace,pages:[
+  {path:"/",status:200,card:{type:"summary",title:"Welcome",description:"Intro",image:"logo"}},
+  {path:"/help",status:200,card:{}}]}));
+assert.equal(verify(cardsOnly,project).find(r=>r.key==="c009").status,"pass");
+const contactLinks=[{kind:"privacy",to:"/privacy",status:200,requiresLogin:false},{kind:"support",to:"/help",status:200}];
+function scopedPages(root,other){
+  const result=aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>({...trace,pages:[
+    {path:"/",status:200,...root},{path:"/other",status:200,...other}]}));
+  return Object.fromEntries(verify(result,project).map(r=>[r.key,r.status]));
+}
+const secondary=scopedPages({}, {links:contactLinks,icon:{status:404},structured:[{validJson:false}]});
+for(const id of ["c013","c014","c010","c011"]) assert.equal(secondary[id],undefined,id);
+for(const other of [{skippedLinks:1},{skippedLinks:2,skippedByKind:{externalSupport:1,externalPrivacy:1}},
+    {links:contactLinks.map(link=>({...link,status:404}))}]){
+  const statuses=scopedPages({links:contactLinks},other);
+  assert.equal(statuses.c013,"pass");
+  assert.equal(statuses.c014,"pass");
+  if(other.links)assert.equal(statuses.c022,"fail");
+}
+const externalSupport={skippedLinks:1,skippedByKind:{externalSupport:1},
+  links:[{kind:"support",to:"/help",status:200}]};
+assert.equal(sampleState(externalSupport,"c014"),"manual");
+assert.equal(sampleState(externalSupport,"c022"),"pass");
+const anchor=fragment=>sampleState({ids:["note"],namedAnchors:["legacy"],links:[
+  {kind:"internal",to:"/",fragment,status:200}]},"c023");
+assert.equal(anchor("Top"),"pass");
+assert.equal(anchor("legacy"),"pass");
+assert.equal(anchor("note:~:text=hello"),"manual");
+assert.equal(anchor("missing"),"fail");
+for(const kind of ["support","privacy"])assert.equal(sampleState({links:[
+  {kind:"internal",to:"/",status:200},{kind,to:"/help",status:404}]},"c022"),"fail");
+const partialLinks=aggregate({...cfg,previousOrigin:"https://retired.example/",trace:"snapshot",lighthouse:null,axe:null},
+  ()=>({...trace,pages:[{...trace.pages[0],links:[{kind:"internal",to:"/help",status:200}],skippedLinks:1}]}));
+assert.equal(verify(partialLinks,project).find(r=>r.key==="c028").status,"manual");
+assert.throws(()=>invalidTrace({skippedLinks:-1}));
+const observedLinks=[{kind:"internal",to:"/",fragment:"note",status:200}];
+const counted=invalidTrace({links:observedLinks,ids:["note"],skippedLinks:7,skippedByKind:{internal:7,fragment:7}});
+for(const id of [22,23]){
+  const row=counted.rows.find(row=>row.id===id);
+  assert.deepEqual([row.samples,row.unknown,row.issues],[8,7,0]);
+}
+assert.throws(()=>invalidTrace({skippedLinks:1e12}));
+assert.throws(()=>invalidTrace({skippedLinks:1,skippedByKind:{internal:1,support:1}}));
+assert.throws(()=>invalidTrace({skippedLinks:1,skippedByKind:{}}));
+assert.throws(()=>invalidTrace({skippedLinks:2,skippedByKind:{fragment:1,internal:1}}));
+for(const bad of [false,true]){
+  const mixed=invalidTrace({links:bad?[...observedLinks,{kind:"internal",to:"/lost",status:404}]:observedLinks,
+    ids:["note"],skippedLinks:2,skippedByKind:{internal:2,fragment:2}});
+  const status=key=>verify(mixed,project).find(r=>r.key===key).status;
+  assert.equal(status("c022"),bad?"fail":"manual");
+  assert.equal(status("c023"),"manual");
+}
 for (const status of [204,205,206]) {
   const links=[{kind:"privacy",to:"/policy",requiresLogin:false,status},{kind:"canonical",to:"/",redirects:0,status}];
   for (const key of ["c013","c019"]) assert.equal(sampleState({links},key),"manual");

@@ -112,8 +112,18 @@ async function layout(config,html,options={}) {
           return overlaps?false:null;
         });
         const fragments=[];
-        for (const a of document.querySelectorAll('a[href^="#"]')) {
-          try {const id=decodeURIComponent(a.getAttribute("href").slice(1));if(id) fragments.push(!!document.getElementById(id));}
+        const names=new Set(Array.from(document.querySelectorAll("a[name]"),a=>a.getAttribute("name")));
+        for (const a of document.querySelectorAll('a[href*="#"],area[href*="#"]')) {
+          const href=a.getAttribute("href");
+          if(!href.startsWith("#")){
+            if(href.split("#").slice(1).join("#"))fragments.push(null);
+            continue;
+          }
+          try {
+            const id=decodeURIComponent(href.slice(1));
+            if(id)fragments.push(id.includes(":~:") || document.querySelector("base[href]")?null:
+              id.toLowerCase()==="top" || names.has(id) || !!document.getElementById(id));
+          }
           catch {fragments.push(null);}
         }
         const images=Array.from(document.images,img=>({

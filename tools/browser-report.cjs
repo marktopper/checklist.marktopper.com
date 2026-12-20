@@ -31,8 +31,8 @@ function aggregate(config,read,details={}) {
     Object.assign(details,trace.privateDetails);
     for(const entry of trace.observations) {
       const count=value=>entry.results.filter(v=>v===value).length;
-      rows.push({id:entry.id,source:entry.source,issues:count("fail"),unknown:count("unknown"),
-        samples:entry.results.length,profile:entry.profile,time:entry.time});
+      rows.push({id:entry.id,source:entry.source,issues:count("fail")+entry.extraIssues,unknown:count("unknown")+entry.extraUnknown,
+        samples:entry.results.length+entry.extraUnknown+entry.extraIssues,profile:entry.profile,time:entry.time});
     }
   }
   if(config.axe) {

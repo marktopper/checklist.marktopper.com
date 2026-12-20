@@ -144,6 +144,7 @@ const readinessRegister = ((rows) => {
     "badge": "Preview the review card, remove private labels and inspect every visible field before sharing."
 };
   const page = new Set([1,2,3,5,6,8,11,12,15]);
+  const markup = new Set([9,23,30,34,50,51,53,54,55,59,60,61,73]);
   const impact = {
     0: "An unclear release decision can leave a blocker without an owner.",
     1: "A build can be difficult to reproduce or trace.",
@@ -170,7 +171,7 @@ const readinessRegister = ((rows) => {
     const authority = isPublic ? "Explicit confirmation of permitted public reads" :
       scope || file || input === "Local evidence" ? "Local only" :
       "Owner-controlled evidence with verified scope";
-    const supplied=new Set([1,2,3,5,6,8,9,11,12,23,53]).has(n);
+    const supplied=new Set([1,2,3,5,6,8,9,11,12,23,30,34,50,51,53,55,59,60,61]).has(n);
     const layout=new Set([4,12,23,24,44,45,46,47,48,49,53,54,56,58,72,73]).has(n);
     const trace=new Set([7,9,10,11,13,14,19,20,21,22,23,24,25,26,27,28,29,37,38,39,40,41,42,43,57,72,73,74,75,76,77]).has(n);
     const methods=[isPublic && "Public response",supplied && "Supplied HTML",scope && "Project fields",file && "Local file",
@@ -211,6 +212,19 @@ const readinessRegister = ((rows) => {
       result.delivery="shipped";
       result.reason=isPublic?"Public response and local fixtures. Additional owner evidence may be required.":"Project fields and human review.";
       result.test=isPublic?"Production homepage queue checked at cf4e126.":"Local project fixtures passed.";
+    }
+    if(supplied && phase==="Next") {
+      result.method="Supplied HTML / "+result.method;
+      result.authority="Local source or scoped owner report";
+      result.test="Local HTML warning and correction tests. Rendered behavior needs owner evidence.";
+      result.fixture="tests/evidence.cjs";
+    }
+    if(markup.has(n)){
+      result.markupHint=true;
+      result.method="Original response hint / "+result.method;
+      result.authority="Permitted public read, local copy or scoped owner report";
+      result.reason="Original HTML can flag issues. Confirm the rendered behavior separately.";
+      result.test="Rust markup fixtures. "+result.test;
     }
     return Object.freeze(result);
   }
