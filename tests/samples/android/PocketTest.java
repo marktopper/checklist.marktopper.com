@@ -1,14 +1,9 @@
 package invalid.pocket;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.os.Bundle;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -21,62 +16,8 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, manifest = Config.NONE)
 public class PocketTest {
-    public static class Pocket extends Activity {
-        EditText draft;
-        TextView selected;
-        ScrollView list;
-        boolean stopped, resumed;
-        int anchor;
-
-        boolean broken() { return getIntent().getBooleanExtra("broken", false); }
-
-        @Override protected void onCreate(Bundle state) {
-            super.onCreate(state);
-            LinearLayout notes = new LinearLayout(this);
-            notes.setOrientation(LinearLayout.VERTICAL);
-            selected = new TextView(this);
-            draft = new EditText(this);
-            notes.addView(selected);
-            notes.addView(draft);
-            for (int i = 1; i <= 50; i++) {
-                TextView note = new TextView(this);
-                note.setText("Note-" + i);
-                note.setOnClickListener(v -> selected.setText(note.getText()));
-                notes.addView(note, -1, 100);
-            }
-            list = new ScrollView(this);
-            list.addView(notes);
-            setContentView(list);
-            selected.setText(state == null ? "Inbox" : state.getString("note", "Inbox"));
-            draft.setText(state == null ? "Empty" : state.getString("draft", "Empty"));
-            anchor = state == null ? 0 : state.getInt("anchor");
-            list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-                if (anchor > 0) {
-                    list.scrollTo(0, anchor);
-                    anchor = 0;
-                }
-            });
-        }
-
-        @Override protected void onSaveInstanceState(Bundle state) {
-            super.onSaveInstanceState(state);
-            if (broken()) return;
-            state.putString("note", selected.getText().toString());
-            state.putString("draft", draft.getText().toString());
-            state.putInt("anchor", list.getScrollY());
-        }
-
-        @Override protected void onStop() {
-            super.onStop();
-            stopped = true;
-            resumed = false;
-            if (broken()) draft.setText("Empty");
-        }
-
-        @Override protected void onResume() {
-            super.onResume();
-            resumed = true;
-        }
+    public static class Sample extends Pocket {
+        @Override boolean broken() { return getIntent().getBooleanExtra("broken", false); }
 
         void layoutList() {
             Configuration config = getResources().getConfiguration();
@@ -88,13 +29,13 @@ public class PocketTest {
     }
 
     private Intent intent(boolean broken) {
-        return new Intent(RuntimeEnvironment.getApplication(), Pocket.class).putExtra("broken", broken);
+        return new Intent(RuntimeEnvironment.getApplication(), Sample.class).putExtra("broken", broken);
     }
 
     @Test @Config(qualifiers = "sw360dp-w360dp-h800dp-port-mdpi")
     public void phoneResume() {
         for (boolean broken : new boolean[]{true, false}) {
-            try (var controller = Robolectric.buildActivity(Pocket.class, intent(broken)).setup()) {
+            try (var controller = Robolectric.buildActivity(Sample.class, intent(broken)).setup()) {
                 Pocket phone = controller.get();
                 assertEquals(360, phone.getResources().getConfiguration().screenWidthDp);
                 phone.draft.setText("Shopping");
@@ -103,6 +44,7 @@ public class PocketTest {
                 controller.restart().start().resume();
                 String task = phone.draft.getText().toString();
                 assertTrue(backgrounded && phone.resumed);
+                assertTrue(phone.status.getText().toString().contains("stops 1"));
                 assertEquals(broken ? "Empty" : "Shopping", task);
                 System.out.printf("%nPOCKET phone %b %b %b %s%n", broken, backgrounded, phone.resumed, task);
             }
@@ -114,9 +56,10 @@ public class PocketTest {
 
     private void rotate(boolean broken) {
         RuntimeEnvironment.setQualifiers("sw800dp-w800dp-h1200dp-port-mdpi");
-        try (var controller = Robolectric.buildActivity(Pocket.class, intent(broken)).setup()) {
-            Pocket before = controller.get();
+        try (var controller = Robolectric.buildActivity(Sample.class, intent(broken)).setup()) {
+            Sample before = controller.get();
             before.layoutList();
+            assertTrue(before.status.getText().toString().contains("recreated 0"));
             ((LinearLayout)before.list.getChildAt(0)).getChildAt(4).performClick();
             before.draft.setText("Shopping");
             before.list.scrollTo(0, 240);
@@ -127,9 +70,10 @@ public class PocketTest {
             assertEquals(1200, before.list.getHeight());
             RuntimeEnvironment.setQualifiers("sw800dp-w1200dp-h800dp-land-mdpi");
             controller.recreate();
-            Pocket after = controller.get();
+            Sample after = controller.get();
             assertNotSame(before, after);
             after.layoutList();
+            assertTrue(after.status.getText().toString().contains("recreated 1"));
             assertEquals(Configuration.ORIENTATION_LANDSCAPE, after.getResources().getConfiguration().orientation);
             String selection = after.selected.getText().toString();
             String draft = after.draft.getText().toString();

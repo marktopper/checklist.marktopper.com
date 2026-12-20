@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'invalid.pocket'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'invalid.pocket.checklist'
+        minSdk 26
+        targetSdk 35
+        versionCode 11
+        versionName '1.1'
+    }
+    flavorDimensions 'behavior'
+    productFlavors {
+        broken {
+            dimension 'behavior'
+            applicationIdSuffix '.broken'
+            resValue 'string', 'app_name', 'Pocket Broken'
+        }
+        repaired {
+            dimension 'behavior'
+            applicationIdSuffix '.repaired'
+            resValue 'string', 'app_name', 'Pocket Repaired'
+        }
+    }
+}

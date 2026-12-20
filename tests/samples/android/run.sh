@@ -15,6 +15,6 @@ printf '%s\n' "$cp" | tr ':' '\n' | while IFS= read -r file; do
     esac
 done
 cp="$work/classes:$work/*:$cp"
-"$JAVA_HOME/bin/javac" -proc:none -d "$work/classes" -cp "$cp" PocketTest.java
+"$JAVA_HOME/bin/javac" -proc:none -d "$work/classes" -cp "$cp" physical/app/src/main/java/invalid/pocket/Pocket.java PocketTest.java
 "$JAVA_HOME/bin/java" -Drobolectric.usePreinstrumentedJars=false -Drobolectric.offline=true \
     -Drobolectric.dependency.dir="$work/sdk" -cp "$cp" org.junit.runner.JUnitCore invalid.pocket.PocketTest
