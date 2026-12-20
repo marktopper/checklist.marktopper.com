@@ -105,8 +105,14 @@ function inspectTrace(trace,config) {
       const r=p.runtime;
       add(37,number(r.exceptions,r.baseline),{path,exceptions:r.exceptions,baseline:r.baseline});
       add(40,number(r.hydrationWarnings,0),path);
-      add(41,number(r.renderMs,r.timeoutMs),path);
-      add(42,status(r.refreshedStatus),path);
+      const expected=list(r.requiredElements);
+      const visible=elements=>!expected.length || !expected.every(id=>typeof id==="string" && id.trim()) || !Array.isArray(elements) ?
+        null:expected.every(id=>elements.includes(id));
+      const rendered=visible(r.visibleElements);
+      add(41,rendered===true?number(r.renderMs,r.timeoutMs):rendered,path);
+      const refreshed=status(r.refreshedStatus);
+      const correct=r.refreshPath?route(r.refreshPath)===(p.expectedPath?route(p.expectedPath):path):null;
+      add(42,refreshed!==true?refreshed:correct===true?visible(r.refreshVisibleElements):correct,path);
       if("consentReachable" in r) add(43,r.consentReachable,path);
       if(r.dialog) add(57,r.dialog.entered===false || r.dialog.returned===false?false:
         r.dialog.entered===true && r.dialog.returned===true?true:null,path);

@@ -146,10 +146,12 @@ const cloud = (() => {
   function hasDraft() {
     return Array.from(
       document.querySelectorAll(
-        "#view form input, #view form textarea, #view .pref input",
+        "#view form input, #view form textarea, #view form select, #view .pref input",
       ),
     ).some((el) =>
-      el.type === "checkbox"
+      el.tagName === "SELECT"
+        ? el.selectedIndex !== Math.max(0,Array.from(el.options).findIndex(o=>o.defaultSelected))
+        : el.type === "checkbox"
         ? el.checked !== el.defaultChecked
         : el.value !== el.defaultValue,
     );

@@ -252,5 +252,14 @@ const releaseEvidence = (() => {
       '<button onclick="openGroup('+section+',&quot;'+item.anchor+'&quot;)">Review checklist row</button></footer>'+
       recommendations.advice(item,finding && {...finding,source},stale || conflict)+'</details>';
   }
-  return {view,update,review,source,importReport,fileMode,profile,clean,results};
+  function openItem(id) {
+    go(5);
+    const entry=document.getElementById("evidence-"+id);
+    if(entry) {
+      entry.open=true;
+      entry.querySelector("summary").focus();
+      entry.scrollIntoView({block:"start"});
+    }
+  }
+  return {openItem,view,update,review,source,importReport,fileMode,profile,clean,results};
 })();

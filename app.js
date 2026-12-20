@@ -379,6 +379,25 @@ const STORAGE_KEY = "release-checklist-v1";
 const GUEST_KEY = "release-checklist-projects-v1";
 let PROJECTS_KEY = GUEST_KEY;
 let ACTIVE_PROJECT_KEY = "release-checklist-active-project-v1";
+// Keep the original Guest backup intact until its next save. Do not copy
+// parameterized targets or grant confirmations to the shortened address.
+function cleanLegacyTarget(data) {
+  const hidden=hasSensitiveUrlSuffix(data.websiteUrl) || hasEmbeddedCredentials(data.websiteUrl);
+  const oldReport=[data.websiteReport,data.websiteReportV2,data.websiteAttempt].some(r=>containsUrlQuery(r));
+  const oldScan=hasSensitiveUrlSuffix(data.websiteScan?.targetUrl) || hasEmbeddedCredentials(data.websiteScan?.targetUrl);
+  if (!hidden && !oldScan && !oldReport) return data;
+  const checks={...data.checks};
+  if(hidden) for(const key of Object.keys(checks)) if(key.startsWith("7-")) delete checks[key];
+  const clean={...data,checks,websiteReport:null,websiteAttempt:null,websiteScan:null,
+    websiteUrl:hasEmbeddedCredentials(data.websiteUrl)?"":hidden?stripQuery(data.websiteUrl):data.websiteUrl};
+  delete clean.websiteReportV2;
+  if(hidden) {
+    clean.fields={...data.fields,"scope-revision":"redacted","target-redacted":"yes"};
+    for (const key of Object.keys(clean.fields)) if(key.startsWith("scope-") && key!=="scope-revision") delete clean.fields[key];
+    delete clean.localEvidence;
+  }
+  return clean;
+}
 function sanitizeWebsiteFields(data) {
   const safe = {
     ...blankState(),
@@ -390,7 +409,7 @@ function sanitizeWebsiteFields(data) {
     hasEmbeddedCredentials(safe.websiteReport?.final_url)
   )
     safe.websiteReport = null;
-  return safe;
+  return cleanLegacyTarget(safe);
 }
 function hasEmbeddedCredentials(value) {
   if (typeof value !== "string") return false;
@@ -1021,6 +1040,7 @@ window.addEventListener("storage", (event) => {
 });
 function receiveProjects(incoming) {
   for (const remote of incoming) {
+    remote.data=cleanLegacyTarget(remote.data);
     const p = projects.find((x) => x.id === remote.id);
     if (!p) {
       projects.push(remote);
@@ -1105,6 +1125,7 @@ function persist(p = project, force = false) {
     try {
       const saved =
         JSON.parse(localStorage.getItem(PROJECTS_KEY))?.projects || [];
+      for(const row of saved) row.data=cleanLegacyTarget(row.data);
       const prior = saved.find((x) => x.id === p.id);
       const refresh = p === project && prior && !sameValue(baselines.get(p.id), prior);
       const updatedAt = new Date().toISOString();
@@ -1263,7 +1284,7 @@ function syncTypes() {
 function valid(url) {
   return (
     isHttpUrl(url) &&
-    !hasEmbeddedCredentials(url) &&
+    !hasEmbeddedCredentials(url) && !hasSensitiveUrlSuffix(url) &&
     !new URL(url).port &&
     new URL(url).href.length <= 2048
   );
@@ -1271,11 +1292,14 @@ function valid(url) {
 function setTarget(d, url) {
   if (url && !valid(url)) {
     notify(
-      "Use a complete public HTTP or HTTPS address without credentials or custom ports.",
+      "Use a complete public HTTP or HTTPS address without credentials, custom ports, query strings or fragments.",
     );
     return false;
   }
-  if (samePageTarget(d.websiteUrl || "", url)) return true;
+  if (samePageTarget(d.websiteUrl || "", url)) {
+    delete d.fields["target-redacted"];
+    return true;
+  }
   if (d.websiteScan) {
     notify("Cancel the active scan before changing the target.");
     return false;
@@ -1290,6 +1314,7 @@ function setTarget(d, url) {
     return false;
   ids.forEach((k) => delete d.checks[k]);
   d.fields["scope-revision"] = uid();
+  delete d.fields["target-redacted"];
   d.websiteUrl = url;
   d.websiteScan = d.websiteReport = d.websiteAttempt = null;
   return true;
@@ -1406,8 +1431,14 @@ function overview() {
   const rs = rows(),
     n = count(rs),
     pct = Math.round((100 * n) / rs.length) || 0,
-    issues = web() ? retainedFindings().filter(attention) : [];
+    results = releaseEvidence.results(),
+    seen = new Set(results.map(r=>r.item.id)),
+    issues = [
+      ...results.filter(attention).map(r=>({evidenceId:r.item.id,label:r.item.label})),
+      ...(web() ? retainedFindings().filter(c=>attention(c) && (c.stale || (!seen.has(c.key) && !/^c\d{3}$/.test(c.key)))) : []),
+    ];
   return `<div class="title"><h1>Release overview</h1><button onclick="backup()">${icon("download")}Export</button></div>${web() ? scanForm() : ""}
+ ${web() && state.fields["target-redacted"]==="yes"?"<p class='warn'>Private URL components were removed. Review the public address in Settings and reconfirm website decisions.</p>":""}
  ${web() && state.websiteAttempt && !state.websiteScan ? '<p class="warn">Last attempt incomplete. Earlier results may be stale. <button onclick="go(2)">Review attempt</button></p>' : ""}
  <div class="evidence-link"><div>${icon("layers")}<b>Release evidence</b><small>Check release details and review local reports.</small></div><button onclick="go(5)">View evidence →</button></div>
  <div class="split"><section><h2>Categories</h2>${groups()
@@ -1419,6 +1450,7 @@ function overview() {
  <div><section class="score"><div class="ring" style="--pct:${pct}%"><b>${pct}%</b></div>${n} of ${rs.length} confirmed</section><section><h2>Needs attention</h2>${
    issues
      .map((c) => {
+       if (c.evidenceId) return `<button class="issue" onclick="releaseEvidence.openItem('${c.evidenceId}')">${icon("triangle-alert")}${esc(c.label)}</button>`;
        const r = rs.find((r) => observations[r.id]?.includes(c.key));
        return `<button class="issue" onclick="${r ? "openGroup(" + r.s.i + ",&quot;" + r.id + "&quot;)" : "go(2)"}">${icon("triangle-alert")}${esc(c.label)}</button>`;
      })
@@ -1426,7 +1458,7 @@ function overview() {
    "<p>" +
      (web() && (state.websiteAttempt || state.websiteScan) ? "Scan incomplete." : web() && !state.websiteReport
        ? "Run a scan to see findings."
-       : "No automated warnings.") +
+       : "No current warnings in the available evidence. Review missing evidence separately.") +
      "</p>"
  }<button class="issue" onclick="go(1)">${icon("hand")}${rs.length - n} checks remaining</button></section></div></div>`;
 }
@@ -1522,11 +1554,7 @@ function settings() {
                 "Include scan reports in exports",
                 "Keep historical results in JSON backups.",
               ],
-              [
-                "queries",
-                "Include URL query strings",
-                "Include query strings and fragments in exports. Sensitive reports are omitted when off.",
-              ],
+
             ]
         )
           .map(
@@ -1584,7 +1612,7 @@ function compatibleExport(data) {
 }
 function backup() {
   const data = normalizeProjectData(state);
-  if (!state.queries && (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data.websiteReport) || containsUrlQuery(data.websiteAttempt))) {
+  if ((hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data.websiteReport) || containsUrlQuery(data.websiteAttempt))) {
     data.websiteUrl = stripQuery(data.websiteUrl);
     data.websiteReport = data.websiteAttempt = null;
     for (const k of Object.keys(data.checks))
@@ -1597,7 +1625,7 @@ function backup() {
     data.websiteReport = data.websiteAttempt = null;
     delete data.snapshots;
   }
-  if (state.reports === false || (!state.queries && (hasSensitiveUrlSuffix(state.websiteUrl) || containsUrlQuery(data.localEvidence)))) delete data.localEvidence;
+  if (state.reports === false || ((hasSensitiveUrlSuffix(state.websiteUrl) || containsUrlQuery(data.localEvidence)))) delete data.localEvidence;
   if (
     (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data)) &&
     !confirm("This file may contain private URL parameters. Export it?")
@@ -1977,6 +2005,7 @@ async function startChecklist() {
     notify("Unable to read saved projects.");
   }
   for (const p of projects) {
+    p.data=cleanLegacyTarget(p.data);
     if (!p.data.websiteScan?.id) p.data.websiteScan = null;
     baselines.set(p.id, structuredClone(p));
   }

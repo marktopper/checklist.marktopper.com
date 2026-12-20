@@ -6,6 +6,8 @@ const publicDocuments = (() => {
   }
   function link(value, base) {
     try {
+      if(typeof value!=="string" || /[\s\\\u0000-\u001f]|%(?![0-9a-f]{2})/i.test(value) ||
+          (!base && !/^https:\/\/[^/]/i.test(value))) return null;
       const url = new URL(value, base);
       return url.protocol === "https:" && !url.username && !url.password ? url : null;
     } catch { return null; }
@@ -49,7 +51,13 @@ const publicDocuments = (() => {
       return result(id,problems.size?"warning":"manual",plain+". Check the intended wording manually. No instruction is acted on and this file grants no testing authority.");
     }
     const contacts=get("contact");
-    if (!contacts.length || contacts.some(v=>!link(v) && !/^mailto:[^\s@]+@[^\s@]+$/i.test(v) && !/^tel:\+?[0-9().-]+$/i.test(v))) problems.add("missing or unsupported Contact URI");
+    function contact(value) {
+      if(link(value)) return true;
+      if(/^tel:\+[1-9]\d{3,14}$/i.test(value)) return true;
+      const mailbox=/^mailto:([a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*)@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/i.exec(value);
+      return !!mailbox && mailbox[1].length<=64 && mailbox[2].length<=253;
+    }
+    if (!contacts.length || contacts.some(v=>!contact(v))) problems.add("missing or unsupported Contact URI");
     const expires=get("expires");
     const time=dateValue(expires[0]);
     if (expires.length!==1 || !Number.isFinite(time)) problems.add("provide one RFC 3339 Expires date");

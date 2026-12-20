@@ -145,6 +145,17 @@ async function exercise(browser) {
   await page.waitForFunction(()=>state.fields.version==="2.0");
   assert.equal(await form.locator("textarea").inputValue(),"");
   assert.equal(await page.locator("[name=documentFile]").inputValue(),"");
+  await click("Overview");
+  await click("Release date");
+  await page.waitForSelector("#evidence-c089[open]");
+  await click("Settings");
+  await page.getByText("Optional website features").click();
+  await page.selectOption("[name=exclude-localization]","");
+  await other.getByRole("button",{name:"Settings",exact:true}).first().click();
+  await other.fill("[name=owner]","Updated");
+  await other.click("#create");
+  await page.waitForFunction(()=>state.fields.owner==="Updated");
+  assert.equal(await page.inputValue("[name=exclude-localization]"),"");
   await other.close();
   assert.deepEqual(errors,[]);
   console.log("Evidence forms, keyboard, three widths, no file upload, optional document states and checklist link passed");

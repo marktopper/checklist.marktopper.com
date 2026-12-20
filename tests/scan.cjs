@@ -58,6 +58,14 @@ async function exercise(browser) {
   await page.goto(origin);
   await page.getByText("Website", {exact:true}).click();
   await page.fill("[name=product]", "Private build");
+  await page.fill("[name=url]",url+"?sensitive=1#fragment");
+  await page.click("#create");
+  await page.getByText(/without credentials, custom ports/).waitFor();
+  assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes("sensitive=1"));
+  const old=await page.evaluate(()=>normalizeProjectData({platforms:["website"],fields:{version:"1"},checks:{"7-1":true,"1-1":true},websiteUrl:"https://site.example/?private=1#fragment"}));
+  assert.equal(old.websiteUrl,"https://site.example/");
+  assert.deepEqual(old.checks,{"1-1":true});
+  assert.equal(old.fields["target-redacted"],"yes");
   await page.fill("[name=url]", url);
   await page.fill("[name=version]", "1.0");
   await page.click("#create");

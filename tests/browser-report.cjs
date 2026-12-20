@@ -50,14 +50,14 @@ for(const id of [37,41,70,71]) assert.throws(()=>run({...base,id,source:"axe",va
 const trace={build:cfg.build,target:cfg.target,time:cfg.time,profile:"mobile",required:["/","/missing"],
   thirdPartyBudget:{bytes:1000,executionMs:30},
   pages:[{path:"/",title:"Index",description:"Description",status:200,finalPath:"/",expectedPath:"/",
-    runtime:{exceptions:2,baseline:1,hydrationWarnings:0,renderMs:1000,timeoutMs:2000,refreshedStatus:200,dialog:{entered:true,returned:false}},
+    runtime:{requiredElements:["main"],visibleElements:["main"],exceptions:2,baseline:1,hydrationWarnings:0,renderMs:1000,timeoutMs:2000,refreshedStatus:200,dialog:{entered:true,returned:false}},
     links:[{kind:"internal",to:"/PRIVATE",status:404},{kind:"privacy",to:"/policy",status:403}],
     resources:[{type:"script",status:200,url:"https://cdn.example/PRIVATE",bytes:300,executionMs:60},
       {type:"api",status:500,url:"https://api.example/PRIVATE",bytes:200,executionMs:0}]}]};
 const details={};
 const result=aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>trace,details);
 const inspected=verify(result,project);
-for(const [id,status] of [["c013","manual"],["c022","fail"],["c029","fail"],["c037","fail"],["c039","fail"],["c041","pass"],["c057","fail"],["c077","fail"]])
+for(const [id,status] of [["c013","manual"],["c022","fail"],["c029","fail"],["c037","fail"],["c039","fail"],["c041","pass"],["c042","manual"],["c057","fail"],["c077","fail"]])
   assert.equal(inspected.find(r=>r.key===id).status,status,id);
 assert.ok(!JSON.stringify(result).includes("PRIVATE"));
 assert.ok(JSON.stringify(details).includes("PRIVATE"));
@@ -67,4 +67,9 @@ assert.equal(inspected.find(r=>r.key==="c026").status,"manual");
 const invalidTrace=page=>aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>({...trace,pages:[{...trace.pages[0],...page}]}));
 for(const status of [404,403,204,206,null]) assert.throws(()=>invalidTrace({status}));
 for(const to of [undefined,"","  ","https://elsewhere.example/"]) assert.throws(()=>invalidTrace({links:[{kind:"internal",to,status:200}]}));
+const runtimeCheck=observations=>verify(invalidTrace({runtime:{renderMs:100,timeoutMs:200,refreshedStatus:200,...observations}}),project)
+  .filter(r=>["c041","c042"].includes(r.key)).map(r=>r.status);
+assert.deepEqual(runtimeCheck({}),["manual","manual"]);
+assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:[],refreshPath:"/other"}),["fail","fail"]);
+assert.deepEqual(runtimeCheck({requiredElements:["a"],visibleElements:["a"],refreshPath:"/",refreshVisibleElements:["a"]}),["pass","pass"]);
 assert.equal(details.services["https://api.example 500"],1);
