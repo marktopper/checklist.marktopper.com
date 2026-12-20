@@ -47,3 +47,16 @@ Afterward remove only the two apps installed during this test from Android Setti
 ## Without a spare device
 
 [Firebase Test Lab](https://firebase.google.com/docs/test-lab/android/get-started) offers physical Android hardware. It requires separate project approval, permission to upload the builds, a review of test recordings and retention, and [quota and billing checks](https://firebase.google.com/docs/test-lab/usage-quotas-pricing). These manual steps would need an instrumentation test or an interactive device session. A generic app exploration result does not verify them.
+
+## Firebase Test Lab instrumentation
+
+Use a dedicated Firebase project on Spark with no billing account. Confirm [the remaining physical-device quota](https://firebase.google.com/docs/test-lab/usage-quotas-pricing) before each matrix. Build the two app and instrumentation pairs with the same toolchain as above.
+
+```sh
+gradle --no-daemon :app:assembleBrokenDebug :app:assembleRepairedDebug \
+  :app:assembleBrokenDebugAndroidTest :app:assembleRepairedDebugAndroidTest
+```
+
+In Test Lab choose an Android instrumentation test. Pair each app from the USB instructions with its own test APK under `app/build/outputs/apk/androidTest/<variant>/debug/`. Upload only these synthetic APKs. Use the same physical phone and physical tablet with matching OS versions across the two matrices. Select portrait, one locale, one execution per device and no retries, sharding, extra tests or custom storage. Budget four total executions and keep the fifth free. Stop if Spark or quota is uncertain. Do not enable billing. Test Lab retains results in the project, including device logs and potentially videos.
+
+The same assertions run on both variants. The Home test requires the activity to stop, then relaunches the launcher task and checks that the original instance resumes with the draft. The rotation test requests the opposite orientation and checks the new activity, selection, draft and offset. A successful negative control produces two specific assertion failures, a reset draft and a lost selection, draft and scroll position. A timeout, installation issue, missing hardware or inability to observe lifecycle transitions is inconclusive. The repaired build should pass both tests. These results cover this sample only. They do not measure split-screen resizing or physical sensor motion.
