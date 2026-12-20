@@ -17,7 +17,8 @@ class WebsiteScanApiTest extends TestCase
     {
         Queue::fake();
 
-        $response = $this->postJson('/api/v1/scans', [
+        $response = $this->postJson('/api/v2/scans', [
+            'public_read' => true,
             'url' => 'https://example.com/',
         ]);
 
@@ -54,7 +55,7 @@ class WebsiteScanApiTest extends TestCase
 
     public function test_scan_requests_reject_non_http_urls(): void
     {
-        $this->postJson('/api/v1/scans', ['url' => 'file:///etc/passwd'])
+        $this->postJson('/api/v2/scans', ['url' => 'file:///etc/passwd'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('url');
     }

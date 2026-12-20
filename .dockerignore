@@ -2,6 +2,8 @@
 !Dockerfile
 !index.html
 !app.js
+!readiness
+!readiness/*.js
 !sync.js
 !styles.css
 !inter.woff2

@@ -1,0 +1,47 @@
+const assert=require("node:assert/strict");
+const {criteria,metrics,verify}=require("../readiness/browser-report.js");
+const project={websiteUrl:"https://sample.example/",platforms:["website"],fields:{version:"1.2"}};
+const doc={format:"checklist-browser",version:1,build:"1.2",target:project.websiteUrl,time:Date.now()};
+const run=(row,options={})=>verify({...doc,rows:[row],...options},project)[0];
+const base={source:"browser",samples:3,issues:0,unknown:0};
+for (const key of Object.keys(criteria)) {
+  const r={...base,id:+key};
+  assert.equal(run(r).status,"pass");
+  assert.notEqual(run({...r,issues:1}).status,"pass");
+  assert.equal(run({...r,unknown:1}).status,"manual");
+  assert.equal(run({...r,samples:0}).status,"unavailable");
+  assert.throws(()=>run({...r,samples:1,issues:2}));
+}
+for (const key of Object.keys(metrics)) {
+  const r={id:+key,source:"lighthouse",profile:"mobile",values:[100,300,200],limit:200};
+  assert.equal(run(r).status,"pass");
+  assert.equal(run({...r,limit:199}).status,"fail");
+  assert.throws(()=>run({...r,values:[null]}));
+  if(+key<70) assert.equal(run({...r,values:[1]}).status,"manual");
+}
+const row={...base,id:37};
+for (const o of [{rows:[row,row]},{target:"https://other.example/"},{time:Date.now()+3600000},{build:"other"},{version:2}])
+  assert.throws(()=>run(row,o));
+console.log("53 browser summary criteria passed count, budget, ambiguity and rejection fixtures.");
+const {aggregate}=require("../tools/browser-report.cjs");
+const cfg={...doc,scopeConfirmed:true,axe:"axe",lighthouse:["a","b","c"],budgets:{66:2500,71:4}};
+const fake=name=>name==="axe" ? {url:doc.target,timestamp:"2020-01-01T00:00:00Z",
+  violations:[{id:"color-contrast",nodes:[{html:"PRIVATE"}]}],passes:[],incomplete:[{id:"color-contrast",nodes:[{}]}]} :
+  {requestedUrl:doc.target,finalDisplayedUrl:doc.target,configSettings:{formFactor:"mobile"},
+    fetchTime:new Date(doc.time - (name.charCodeAt(0)-96)*1000).toISOString(),
+    audits:{"largest-contentful-paint":{numericValue:name==="a"?4000:2000},
+      "network-requests":{details:{items:[{url:"PRIVATE"}]}}}};
+const converted=aggregate(cfg,fake);
+assert.ok(!JSON.stringify(converted).includes("PRIVATE"));
+assert.equal(verify(converted,project).find(r=>r.key==="c052").status,"fail");
+assert.equal(verify(converted,project).find(r=>r.key==="c066").status,"pass");
+assert.throws(()=>aggregate({...cfg,lighthouse:["a","a","a"]},fake));
+assert.throws(()=>aggregate({...cfg,scopeConfirmed:false},fake));
+assert.throws(()=>aggregate({...cfg,target:"https://another.example/"},fake));
+
+assert.equal(verify(converted,project).find(r=>r.key==="c052").time, Date.parse("2020-01-01T00:00:00Z"));
+assert.equal(verify(converted,project).find(r=>r.key==="c066").time, doc.time-3000);
+assert.throws(()=>aggregate({...cfg,build:{}},fake));
+assert.throws(()=>aggregate(cfg,name=>({...fake(name),timestamp:null})));
+assert.throws(()=>aggregate(cfg,name=>({...fake(name),fetchTime:"2099-01-01T00:00:00Z"})));
+for(const id of [37,41,70,71]) assert.throws(()=>run({...base,id,source:"axe",values:[1],limit:1,profile:"mobile"}));

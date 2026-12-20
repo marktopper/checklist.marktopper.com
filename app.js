@@ -493,13 +493,13 @@ function samePageTarget(left, right) {
     return left === right;
   }
 }
-function normalizeReport(report) {
+function normalizeReport(report, withPrior = true) {
   if (report == null) return null;
   if (
     !report ||
     typeof report !== "object" ||
     !Array.isArray(report.checks) ||
-    report.checks.length > 30 ||
+    report.checks.length > 256 ||
     !isHttpUrl(report.requested_url) ||
     !isHttpUrl(report.final_url) ||
     (report.target_url != null && !isHttpUrl(report.target_url))
@@ -511,6 +511,7 @@ function normalizeReport(report) {
     "warning",
     "manual",
     "needs_attention",
+    "not_detected", "unavailable", "skipped", "not_applicable",
   ]);
   const checks = report.checks.map((item) => {
     if (
@@ -541,7 +542,14 @@ function normalizeReport(report) {
       guide_url: isHttpUrl(item.guide_url) ? item.guide_url : null,
     };
   });
+  const partialPrior = withPrior && report.previousPartial ? normalizeReport(report.previousPartial, false) : null;
+  const prior = withPrior && report.previous
+    ? normalizeReport(report.previous, false) : null;
   return {
+    ...(partialPrior?.partial && partialPrior.target_url && samePageTarget(partialPrior.target_url, report.target_url) &&
+      samePageTarget(partialPrior.requested_url, stripQuery(partialPrior.target_url)) ? {previousPartial: partialPrior} : {}),
+    ...(prior?.target_url && samePageTarget(prior.target_url, report.target_url) &&
+      samePageTarget(prior.requested_url, stripQuery(prior.target_url)) ? {previous: prior} : {}),
     requested_url: stripQuery(report.requested_url),
     final_url: stripQuery(report.final_url),
     ...(typeof report.target_url === "string"
@@ -549,11 +557,17 @@ function normalizeReport(report) {
       : {}),
     requested_url_redacted: report.requested_url_redacted === true,
     final_url_redacted: report.final_url_redacted === true,
-    checked_at_unix: Number.isFinite(Number(report.checked_at_unix))
+    checked_at_unix: report.checked_at_unix != null && Number.isFinite(Number(report.checked_at_unix))
       ? Number(report.checked_at_unix)
       : null,
     checks,
     historical: report.historical === true,
+    version: report.version === 2 ? 2 : 1,
+    partial: report.partial === true,
+    outcome: typeof report.outcome === "string" && !containsCredentialUrl(report.outcome) ? report.outcome.slice(0, 200) : "",
+    reserved: ["robots", "page"].includes(report.reserved) ? report.reserved : null,
+    build: typeof report.build === "string" ? report.build.slice(0, 100) : null,
+    requests: Array.isArray(report.requests) ? report.requests.filter((v) => ["robots", "page"].includes(v)).slice(0, 2) : [],
   };
 }
 function normalizeProjectData(data) {
@@ -604,7 +618,11 @@ function normalizeProjectData(data) {
       "Imported website URLs must be valid HTTP or HTTPS addresses without credentials.",
     );
   const websiteUrl = typeof data.websiteUrl === "string" ? data.websiteUrl : "";
-  let websiteReport = normalizeReport(data.websiteReport);
+  let websiteReport = normalizeReport(data.websiteReportV2 ?? data.websiteReport);
+  let websiteAttempt = normalizeReport(data.websiteAttempt);
+  if (websiteAttempt && (!websiteAttempt.partial || !websiteAttempt.target_url ||
+      !samePageTarget(websiteAttempt.target_url, websiteUrl) ||
+      !samePageTarget(websiteAttempt.requested_url, stripQuery(websiteUrl)))) websiteAttempt = null;
   const reportMismatch = Boolean(
     websiteReport &&
     (!websiteReport.target_url ||
@@ -630,10 +648,13 @@ function normalizeProjectData(data) {
       fields: data.fields || {},
       websiteUrl,
       websiteReport,
+      websiteAttempt,
+      ...(data.snapshots ? {snapshots:reviewCards.clean(data.snapshots)} : {}),
+      ...(data.localEvidence ? {localEvidence:releaseEvidence.clean(data.localEvidence)} : {}),
       websiteScan: null,
     }),
     ...Object.fromEntries(
-      ["auto", "reports", "queries", "includeQuery", "expand"]
+      ["auto", "reports", "queries", "includeQuery", "expand", "promotions"]
         .filter((key) => typeof data[key] === "boolean")
         .map((key) => [key, data[key]]),
     ),
@@ -671,7 +692,7 @@ const checkModes = {
   },
   "5-4": {
     label: "Manual confirmation",
-    resource: { label: "Sentry docs", href: "https://docs.sentry.io/" },
+    resource: { label: "Monitoring guidance", href: "https://sre.google/sre-book/monitoring-distributed-systems/" },
   },
   "7-1": {
     label: "Manual confirmation",
@@ -749,7 +770,7 @@ const observations = {
     "x-content-type-options",
     "referrer-policy",
   ],
-  "4-2": ["viewport"],
+  "4-2": ["viewport", "c005"],
   "4-3": ["alt"],
   "4-5": ["language", "html_title"],
   "4-6": ["viewport"],
@@ -757,8 +778,8 @@ const observations = {
   "6-1": ["redirects", "https", "cache-control"],
   "7-0": ["http_status"],
   "7-1": ["viewport"],
-  "7-2": ["redirects", "https"],
-  "7-3": ["html_title", "description"],
+  "7-2": ["redirects", "https", "c001", "c002", "c015"],
+  "7-3": ["html_title", "description", "c003", "c006", "c008", "c011", "c012"],
   "7-5": ["cache-control"],
   "7-7": ["response_time"],
   "11-1": ["version"],
@@ -913,6 +934,8 @@ function mergeProjectData(base, local, remote) {
     "websiteRequestId",
     "websiteScan",
     "websiteReport",
+    "websiteAttempt",
+    ...(targetChanged ? ["localEvidence"] : []),
   ];
   const localScanChanged = scanKeys.some(
     (key) => !sameValue(local?.[key], base?.[key]),
@@ -934,7 +957,7 @@ function mergeProjectData(base, local, remote) {
     ...Object.keys(local || {}),
   ])) {
     if (scanKeySet.has(key)) continue;
-    if (key === "checks" || key === "fields") {
+    if (key === "checks" || key === "fields" || key === "localEvidence") {
       const basePart = base?.[key] || {},
         localPart = local?.[key] || {},
         mergedPart = { ...(remote?.[key] || {}) };
@@ -1032,6 +1055,10 @@ function receiveProjects(incoming) {
     }
   } else if (page === 0 || page === 2) {
     refreshScanView();
+  } else if (page === 6) {
+    reviewCards.draw();
+  } else if (page === 5) {
+    releaseEvidence.update();
   } else if (page === 1) {
     render();
   }
@@ -1051,6 +1078,8 @@ function diverged(base, local, other) {
       p.data.websiteUrl,
       p.data.websiteScan,
       p.data.websiteReport,
+      p.data.websiteAttempt,
+      p.data.localEvidence,
       ...sections[7].items.map((_, i) => [
         p.data.checks["7-" + i],
         p.data.fields["note-7-" + i],
@@ -1083,7 +1112,9 @@ function persist(p = project, force = false) {
         incomingCopy = {
           ...prior, id: uid(), updatedAt,
           name: prior.name + " (other session)",
-          data: {...prior.data, websiteScan: null},
+          data: {...prior.data, websiteScan:
+            prior.data.websiteScan?.id && p.data.websiteScan?.id !== prior.data.websiteScan.id
+              ? prior.data.websiteScan : null},
         };
         saved.push(incomingCopy);
       } else if (prior) reconcile(p, prior);
@@ -1168,7 +1199,7 @@ function projectOptions() {
 }
 function renderShell() {
   $("aside").innerHTML =
-    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button onclick="go(4)">${icon("plus")}New release</button></nav><div id="account"></div>`;
+    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button class="${page === 5 ? "active" : ""}" onclick="go(5)" ${!project || !state.platforms.length ? "disabled" : ""}>${icon("layers")}Evidence</button><button class="${page === 6 ? "active" : ""}" onclick="go(6)" ${!project || !state.platforms.length ? "disabled" : ""}>${icon("tag")}Review card</button><button onclick="go(4)">${icon("plus")}New release</button></nav><div id="account"></div>`;
   cloud.sidebar();
   $("header").innerHTML =
     `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div><button onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button><button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
@@ -1176,11 +1207,13 @@ function renderShell() {
 }
 function render() {
   renderShell();
-  $("#view").innerHTML = [overview, list, live, settings, () => setup(false)][
+  $("#view").innerHTML = [overview, list, live, settings, () => setup(false), releaseEvidence.view, reviewCards.view][
     page
   ]();
   if ($("#f-url")) syncTypes();
   if (page === 1) drawList();
+  if (page === 5) releaseEvidence.update();
+  if (page === 6) reviewCards.draw();
 }
 function setup(edit) {
   if (edit) settingsSnapshot = generalValues();
@@ -1206,7 +1239,7 @@ function setup(edit) {
        `<label class="field" id="f-${key}" ${key === "url" && !d.platforms.includes("website") ? "hidden" : ""}>${title}<input name="${key}" type="${key === "date" ? "date" : key === "url" ? "url" : "text"}" maxlength="${key === "url" ? 2048 : 100}" value="${esc(key === "url" ? d.websiteUrl : d.fields[key])}" placeholder="${{ product: "Project name", version: "2.4", owner: "Your name", url: "https://example.com" }[key] || ""}" ${key === "product" ? "required" : ""}></label>`,
    )
    .join("")}
- ${edit ? ["decision", "decision-maker", "release-window"].map((k) => `<label class="field">${k.replace("-", " ")}<input name="${k}" value="${esc(d.fields[k])}"></label>`).join("") + `<label class="field">Exceptions<textarea name="exceptions">${esc(d.fields.exceptions)}</textarea></label>` : ""}</section><section class="summary"><h2>Your checklist</h2><div class="paper">${icon("square-check-big", 84)}${icon("pencil", 68)}</div><div id="counts">${summary()}</div></section></div>
+ ${edit ? ["decision", "decision-maker", "release-window"].map((k) => `<label class="field">${k.replace("-", " ")}<input name="${k}" value="${esc(d.fields[k])}"></label>`).join("") + `<label class="field">Exceptions<textarea name="exceptions">${esc(d.fields.exceptions)}</textarea></label>` + releaseEvidence.profile() : ""}</section><section class="summary"><h2>Your checklist</h2><div class="paper">${icon("square-check-big", 84)}${icon("pencil", 68)}</div><div id="counts">${summary()}</div></section></div>
  <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" onclick="go(0)">Cancel</button><button type="button" onclick="$(\'#import\').click()">Import JSON</button>' : ""}</footer></form>`;
 }
 function summary() {
@@ -1222,10 +1255,7 @@ function syncTypes() {
   $("#counts").innerHTML = summary();
   $("#f-url").hidden = !draft.platforms.includes("website");
   $("#f-url input").disabled = $("#f-url").hidden;
-  if (page === 4)
-    $("#create").textContent = $("#f-url").hidden
-      ? "Create release →"
-      : "Create & scan →";
+
 }
 
 function valid(url) {
@@ -1244,6 +1274,10 @@ function setTarget(d, url) {
     return false;
   }
   if (samePageTarget(d.websiteUrl || "", url)) return true;
+  if (d.websiteScan) {
+    notify("Cancel the active scan before changing the target.");
+    return false;
+  }
   const ids = Object.keys(d.checks).filter(
     (k) => k.startsWith("7-") && d.checks[k],
   );
@@ -1254,7 +1288,7 @@ function setTarget(d, url) {
     return false;
   ids.forEach((k) => delete d.checks[k]);
   d.websiteUrl = url;
-  d.websiteScan = d.websiteReport = null;
+  d.websiteScan = d.websiteReport = d.websiteAttempt = null;
   return true;
 }
 function createRelease(e, edit) {
@@ -1290,7 +1324,6 @@ function createRelease(e, edit) {
     projects.push(p);
     persist(p, true);
     activate(p);
-    if (web() && d.websiteUrl) start(d.websiteUrl);
   }
 }
 function openGroup(i, id = "") {
@@ -1302,8 +1335,32 @@ function openGroup(i, id = "") {
 }
 const attention = (c) =>
   ["warning", "fail", "needs_attention"].includes(c.status);
+const staleReport = (report) => !!report && (
+  report.historical || !report.build || report.build !== state.fields.version ||
+  !report.checked_at_unix || Date.now() / 1000 - report.checked_at_unix > 86400
+);
 const findings = () =>
-  (state.websiteScan ? runs.get(project.id)?.checks : state.websiteReport?.checks) || [];
+  (state.websiteScan ? runs.get(project.id)?.checks : (state.websiteAttempt || state.websiteReport)?.checks) || [];
+function retainedFindings() {
+  const active = state.websiteScan;
+  const report = active || state.websiteAttempt || state.websiteReport;
+  const stale = active ? active.build !== state.fields.version : staleReport(report);
+  const latest = findings().map((c) => ({...c, build:report?.build || "",
+    observedAt:active ? runs.get(project.id)?.latest?.checked_at_unix : report?.checked_at_unix,
+    label:(stale ? "Historical · " : "") + c.label, stale}));
+  if (!state.websiteAttempt && !state.websiteScan) return latest;
+  const visible = [...latest];
+  const seen = new Set(visible.map(item => item.key + "|" + item.status));
+  for (const prior of [state.websiteAttempt, state.websiteAttempt?.previous, state.websiteReport]) {
+    for (const c of prior?.checks || []) {
+      const key = c.key + "|" + c.status;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      visible.push({...c, build:prior.build || "", observedAt:prior.checked_at_unix, label: "Previous scan · " + c.label, stale: true});
+    }
+  }
+  return visible;
+}
 const evidence = (r) => {
   const keys = observations[r.id] || [];
   const key = keys[0];
@@ -1312,7 +1369,7 @@ const evidence = (r) => {
     return [{ local: true, label: key === "owner" ? "Release owner" : "Version",
       status: value ? "Provided" : "Missing", details: value || "Add this in General settings." }];
   }
-  return web() ? findings().filter((c) => keys.includes(c.key)) : [];
+  return web() ? retainedFindings().filter((c) => keys.includes(c.key)) : [];
 };
 function refreshScanView() {
   const prior = $(".scan input");
@@ -1338,14 +1395,16 @@ function submitScan(input) {
   start(requested);
 }
 function scanForm() {
-  return `<form class="scan" onsubmit="event.preventDefault();submitScan(this.elements.targetUrl)">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (state.websiteReport.historical ? "Imported · " : "Last scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form>`;
+  return `<form class="scan" onsubmit="event.preventDefault();submitScan(this.elements.targetUrl)">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (staleReport(state.websiteReport) ? "Historical · " : "Last completed scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form><small>Check a public HTTPS page only where ordinary automated reads are permitted. Requests are limited to /robots.txt and this exact page. No redirects, scripts or linked resources.</small>`;
 }
 function overview() {
   const rs = rows(),
     n = count(rs),
     pct = Math.round((100 * n) / rs.length) || 0,
-    issues = web() ? findings().filter(attention) : [];
+    issues = web() ? retainedFindings().filter(attention) : [];
   return `<div class="title"><h1>Release overview</h1><button onclick="backup()">${icon("download")}Export</button></div>${web() ? scanForm() : ""}
+ ${web() && state.websiteAttempt && !state.websiteScan ? '<p class="warn">Last attempt incomplete. Earlier results may be stale. <button onclick="go(2)">Review attempt</button></p>' : ""}
+ <div class="evidence-link"><div>${icon("layers")}<b>Release evidence</b><small>Check release details and review local reports.</small></div><button onclick="go(5)">View evidence →</button></div>
  <div class="split"><section><h2>Categories</h2>${groups()
    .map((s) => {
      const g = rs.filter((r) => r.s.i === s.i);
@@ -1355,12 +1414,12 @@ function overview() {
  <div><section class="score"><div class="ring" style="--pct:${pct}%"><b>${pct}%</b></div>${n} of ${rs.length} confirmed</section><section><h2>Needs attention</h2>${
    issues
      .map((c) => {
-       let r = rs.find((r) => evidence(r).includes(c));
+       const r = rs.find((r) => observations[r.id]?.includes(c.key));
        return `<button class="issue" onclick="${r ? "openGroup(" + r.s.i + ",&quot;" + r.id + "&quot;)" : "go(2)"}">${icon("triangle-alert")}${esc(c.label)}</button>`;
      })
      .join("") ||
    "<p>" +
-     (web() && !state.websiteReport
+     (web() && (state.websiteAttempt || state.websiteScan) ? "Scan incomplete." : web() && !state.websiteReport
        ? "Run a scan to see findings."
        : "No automated warnings.") +
      "</p>"
@@ -1410,11 +1469,13 @@ function drawList() {
    )
    .join("")}
  ${r.id === "5-4" ? "<h3>Steps</h3><ol><li>Connect your app to an error monitoring service.</li><li>Trigger a test error and verify the team receives an alert.</li></ol>" : ""}
- ${tool ? `<h3>Recommended tool</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${r.id === "5-4" ? "△ Sentry · Setup guide" : tool.label} ↗</a>` : ""}
+ ${tool && !state.checks[selected] ? `<h3>Free guide</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${tool.label} ↗</a>` : ""}
  <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" oninput="state.fields['note-'+selected]=this.value;persist()">${esc(state.fields["note-" + selected])}</textarea><button class="primary" onclick="toggleCheck(selected)">${icon("check")}${state.checks[selected] ? "Reopen check" : "Confirm check"}</button>`;
 }
 function toggleCheck(id) {
   state.checks[id] = !state.checks[id];
+  if (state.checks[id]) state.fields["confirmed-"+id] = state.fields.version || "";
+  else delete state.fields["confirmed-"+id];
   selected = id;
   persist();
   drawList();
@@ -1430,11 +1491,6 @@ function settings() {
         1
           ? [
               [
-                "includeQuery",
-                "Include URL query strings",
-                "Send query parameters when scanning a public page.",
-              ],
-              [
                 "expand",
                 "Open results after scanning",
                 "Show the complete report automatically.",
@@ -1445,6 +1501,11 @@ function settings() {
                 "auto",
                 "Save progress automatically",
                 "Save changes on this device. When off, click Save now in the header.",
+              ],
+              [
+                "promotions",
+                "Allow optional promotions",
+                "Off by default. Only eligible public findings can show a verified offer after you confirm a need. This never changes scoring.",
               ],
               [
                 "reports",
@@ -1463,7 +1524,7 @@ function settings() {
               `<label class="pref"><span><b>${l}</b><p>${h}</p></span><input type="checkbox" id="${k}" ${(state[k] ?? ["auto", "reports", "expand"].includes(k)) ? "checked" : ""}></label>`,
           )
           .join("")}</section>
-${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>` : "<p>Scans inspect one public page. Avoid private and signed URLs. Scan data expires after 24 hours.</p>"}</div>
+${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>` : "<p>Scans inspect one public page. Avoid private and signed URLs. Server results expire after one hour. Local copies stay on this device.</p>"}</div>
 <section class="device"><h2>Saved on this device</h2>${icon("laptop", 108)}<p>${icon("orbit")}${esc(project.name)}</p><p>${icon("globe")}${state.platforms.map((t) => types[t]).join(", ")}</p><p>${icon("tag")}${esc(state.fields.version)}</p><p>${icon("clock")}${dirty.has(project.id) ? "Unsaved changes" : esc(new Date(project.updatedAt).toLocaleString())}</p><p class="warn">Clearing site data removes your saved projects from this browser.</p></section></div><footer><button class="primary" onclick="saveSettings()">Save changes</button></footer>`)
   );
 }
@@ -1478,6 +1539,7 @@ function saveSettings() {
   if (!dirty.has(project.id)) notify("Settings saved");
 }
 function resetProject() {
+  if (state.websiteScan) return notify("Cancel the scan before resetting this project.");
   if (
     confirm("Clear checks, scan, notes and release details for this project?")
   ) {
@@ -1500,33 +1562,46 @@ function resetProject() {
     go(0);
   }
 }
+function compatibleExport(data) {
+  const full = data.websiteReport;
+  if (!full || (full.checks.length <= 30 && full.checks.every(c =>
+    ["pass","fail","manual","warning","needs_attention"].includes(c.status)))) return data;
+  const legacy = {...full, checks:full.checks.slice(0,30).map((c) =>
+    ["pass","fail","manual","warning","needs_attention"].includes(c.status) ? c : {...c, status:"manual"})};
+  delete legacy.previous;
+  delete legacy.previousPartial;
+  return {...data, websiteReport:legacy, websiteReportV2:full};
+}
 function backup() {
   const data = normalizeProjectData(state);
-  if (!state.queries && (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data.websiteReport))) {
+  if (!state.queries && (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data.websiteReport) || containsUrlQuery(data.websiteAttempt))) {
     data.websiteUrl = stripQuery(data.websiteUrl);
-    data.websiteReport = null;
+    data.websiteReport = data.websiteAttempt = null;
     for (const k of Object.keys(data.checks))
       if (k.startsWith("7-")) delete data.checks[k];
     notify(
       "Export excludes URL parameters, related evidence and website confirmations.",
     );
   }
-  if (state.reports === false) data.websiteReport = null;
+  if (state.reports === false) {
+    data.websiteReport = data.websiteAttempt = null;
+    delete data.snapshots;
+  }
+  if (state.reports === false || (!state.queries && (hasSensitiveUrlSuffix(state.websiteUrl) || containsUrlQuery(data.localEvidence)))) delete data.localEvidence;
   if (
     (hasSensitiveUrlSuffix(data.websiteUrl) || containsUrlQuery(data)) &&
     !confirm("This file may contain private URL parameters. Export it?")
   )
     return;
-  const file = new Blob(
-    [
-      JSON.stringify({
-        format: "release-checklist-project",
-        version: 1,
-        project: { name: project.name, data },
-      }),
-    ],
-    { type: "application/json" },
-  );
+  const encode = (record) => new Blob([JSON.stringify({
+    format: "release-checklist-project", version: 1, project: {name:project.name, data:record},
+  })], {type:"application/json"});
+  const compatible = compatibleExport(data);
+  let file = encode(compatible);
+  if (file.size > 2097152 && compatible.websiteReportV2) {
+    file = encode({...compatible,websiteReport:null});
+    if (file.size <= 2097152 && !confirm("The full report fits only in the extended export. Older readers will show the checklist without this report. Continue?")) return;
+  }
   if (file.size > 2097152) return notify("Export exceeds 2 MiB.");
   let a = document.createElement("a");
   a.href = URL.createObjectURL(file);
@@ -1547,7 +1622,10 @@ $("#import").onchange = async (e) => {
     )
       throw Error();
     const data = normalizeProjectData(j.project.data);
+    data.promotions = false;
     if (data.websiteReport) data.websiteReport.historical = true;
+    if (data.websiteAttempt) data.websiteAttempt.historical = true;
+    for (const entry of Object.values(data.localEvidence || {})) entry.imported = true;
     let p = { id: uid(), name: j.project.name.slice(0, 100), data };
     if (!cloud.fits([...projects, p])) return notify("This project would exceed the 900 KB sync limit. Use Guest mode or a smaller project.");
     projects.push(p);
@@ -1559,40 +1637,55 @@ $("#import").onchange = async (e) => {
     e.target.value = "";
   }
 };
+function comparison(report, previous = report?.previous) {
+  if (!previous) return "";
+  const time = previous.checked_at_unix ? new Date(previous.checked_at_unix*1000).toLocaleString() : "Time unavailable";
+  const changes = previous.checks.map((c) => {
+    const current = report.checks.find((now) => now.key === c.key);
+    if (current?.status === c.status && current.details === c.details && current.evidence === c.evidence) return "";
+    return `<p>${esc(c.label)} · ${esc(c.status)} → ${esc(current?.status || "not rechecked")}<br>Previous · ${esc(c.details)} ${esc(c.evidence)}${current ? `<br>Current · ${esc(current.details)} ${esc(current.evidence)}` : ""}</p>`;
+  }).join("");
+  return `<details class="comparison"><summary>Previous ${previous.partial ? "partial " : ""}scan · ${esc(previous.build || "Unspecified build")} · ${esc(time)}</summary>${changes || "<p>No change in previously recorded statuses.</p>"}</details>`;
+}
 function live() {
   if (!web())
     return '<h1>Live scan</h1><p>Choose Website in General settings to check a public URL.</p><button onclick="go(3)">Project settings</button>';
   const run = runs.get(project.id) || {},
     busy = state.websiteScan,
-    report = busy ? null : state.websiteReport,
+    report = busy ? null : state.websiteAttempt || state.websiteReport,
     checks = findings(),
     stage = busy
-      ? ({ queued: 0, connecting: 1, redirect: 1, html: 2 }[run.stage] ?? 0)
+      ? ({ queued: 0, connecting: 1, robots: 1, policy: 1, page: 2, headers: 2, html: 2 }[run.stage] ?? 0)
       : report
-        ? 4
+        ? report.partial ? 2 : 4
         : -1;
   const kind = (c) =>
-    attention(c) ? "Attention" : c.status === "pass" ? "Passed" : "Manual";
+    attention(c) ? "Attention" : c.status === "pass" ? "Passed" : c.status === "unavailable" ? "Unavailable" : "Manual";
   return `<div class="title"><h1>${busy ? "Scanning website" : report ? "Scan report" : "Live scan"}</h1>${busy ? '<strong id="elapsed"></strong>' : ""}</div>
- ${busy ? `<p>${icon("link")}${esc(stripQuery(state.websiteUrl))} <button onclick="stopTracking()">Stop tracking</button></p>` : scanForm()}
- ${run.error ? `<p class="warn">${esc(run.error)} <button onclick="retry()">Retry</button></p>` : ""}
- ${report?.historical ? "<p>Imported report · Run a fresh scan to verify.</p>" : ""}
+ ${busy ? `<p>${icon("link")}${esc(stripQuery(state.websiteUrl))} <button onclick="stopTracking()">Cancel scan</button></p>` : scanForm()}
+ ${run.error ? `<p class="warn">${esc(run.error)} <button onclick="retry()">Retry</button> ${busy ? '<button onclick="detachScan()">Stop tracking locally</button>' : ""}</p>` : ""}
+ ${comparison(report)}${report?.previousPartial ? comparison(report, report.previousPartial) : ""}
+ ${report?.partial && !run.error && report.outcome ? `<p class="warn">${esc(report.outcome)}</p>` : ""}
+ ${report?.reserved ? `<p>${report.reserved === "robots" ? "/robots.txt" : "Submitted page"} · Read reserved, dispatch and response unconfirmed.</p>` : ""}
+ ${report?.partial ? `<p class="warn">Partial results only. The scan stopped before completion. ${report.checked_at_unix ? esc(new Date(report.checked_at_unix * 1000).toLocaleString()) : ""}</p>${state.websiteReport && state.websiteReport !== report ? `<details><summary>Previous completed scan · ${esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString())}</summary>${state.websiteReport.checks.map((c) => `<p>${esc(c.label)} · ${esc(c.status)} · ${esc(c.details)}</p>`).join("")}</details>` : ""}` : ""}
+ ${staleReport(report) ? "<p class='warn'>Historical evidence · Imported, older than 24 hours or missing a matching version. Check again for the current build.</p>" : ""}
+ ${report ? `<p>Build · ${esc(report.build || "Unspecified")} · Original response only</p>` : ""}
  ${
    stage < 0
      ? "<p>Enter a public website to check its response, headers and HTML. Never submit signed or private links.</p>"
      : `
- <div class="bar"><i class="${busy ? "moving" : ""}" style="width:${Math.min(100, stage * 25 + 15)}%"></i></div><div class="steps">${["Queue", "Connection", "Page analysis", "Report"].map((t, i) => `<div>${i < stage ? icon("circle-check", 30) : i === stage ? '<i class="spin"></i>' : icon("circle", 30)}<b>${t}<small>${i < stage ? "Completed" : i === stage ? "In progress" : "Pending"}</small></b></div>`).join("")}</div>
- <div class="split"><section><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
+ ${report?.partial ? "" : `<div class="bar"><i class="${busy ? "moving" : ""}" style="width:${Math.min(100, stage * 25 + 15)}%"></i></div><div class="steps">${["Queue", "Connection", "Page analysis", "Report"].map((t, i) => `<div>${i < stage ? icon("circle-check", 30) : i === stage ? '<i class="spin"></i>' : icon("circle", 30)}<b>${t}<small>${i < stage ? "Completed" : i === stage ? "In progress" : "Pending"}</small></b></div>`).join("")}</div>`}
+ <div class="split"><section><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual", "Unavailable"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
  ${
    checks
      .filter((c) => filter === "All" || kind(c) === filter)
      .map(
        (c) =>
-         `<details><summary>${esc(c.label)}<strong class="${kind(c)}">${kind(c)}</strong></summary><p>${esc(c.details)} ${esc(c.evidence)}</p>${isHttpUrl(c.guide_url) ? `<a href="${esc(c.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>` : ""}</details>`,
+         `<details><summary>${esc(c.label)}<strong class="${kind(c)}">${kind(c)}</strong></summary><p>${esc(c.status.replaceAll("_", " "))} · ${esc(c.details)} ${esc(c.evidence)}</p>${isHttpUrl(c.guide_url) ? `<a href="${esc(c.guide_url)}" target="_blank" rel="noopener noreferrer">Guide ↗</a>` : ""}</details>`,
      )
      .join("") || (busy ? "Waiting for results…" : "No matching results")
  }</section>
- <section><h2>Activity</h2>${(run.log || report?.activity || []).map((l) => `<p class="event">${icon("circle-check")} ${esc(l)}</p>`).join("") || "No activity recorded"}</section></div>`
+ <section><h2>Activity</h2>${(report?.requests || run.requests || []).map((r) => `<p>GET response received · ${r === "robots" ? "/robots.txt" : "submitted page"}</p>`).join("")}${(run.log || report?.activity || []).map((l) => `<p class="event">${icon("circle-check")} ${esc(l)}</p>`).join("") || "No activity recorded"}</section></div>`
  }`;
 }
 setInterval(() => {
@@ -1604,6 +1697,8 @@ function log(run, label) {
   run.log.unshift(new Date().toLocaleTimeString() + " · " + label);
 }
 function redraw(p) {
+  if (p === project && page === 6) reviewCards.draw();
+  if (p === project && page === 5) releaseEvidence.update();
   if (p === project && page === 1) {
     const note = $("#detail textarea"),
       focus = note === document.activeElement,
@@ -1638,72 +1733,109 @@ async function start(url) {
     go(2);
     return;
   }
-  if (!valid(url))
-    return notify("Enter a public HTTP or HTTPS address on its standard port.");
-  if (new URL(url).search && !state.includeQuery) {
-    if (
-      !confirm(
-        "Query strings are disabled. Scan the address without parameters?",
-      )
-    )
-      return;
-    url = stripQuery(url);
+  if (!valid(url) || !/^https:\/\/[a-zA-Z0-9.-]+(?::443)?(?:\/[a-zA-Z0-9._/-]*)?$/.test(url) ||
+      /\/\.{1,2}(?:\/|$)|\/\//.test(url.slice(8)) || !new URL(url).hostname.includes(".") ||
+      ["/robots.txt", "/hacker.txt", "/.well-known/security.txt"].includes(new URL(url).pathname))
+    return notify("Use a public HTTPS page without private paths, credentials, query strings, fragments or encoded characters.");
+  url = new URL(url).href;
+  const previous = state.websiteReport;
+  if (!state.websiteAttempt && previous && !previous.partial && !previous.historical && previous.build === (state.fields.version || "") &&
+      samePageTarget(previous.target_url, url) && Date.now() / 1000 - previous.checked_at_unix < 60) {
+    go(2);
+    return notify("Showing the last minute’s report. Wait one minute before checking again.");
   }
-  if (
-    hasSensitiveUrlSuffix(url) &&
-    !confirm(
-      "Queries go to the scan service. Fragments stay local. Continue only with public URLs.",
-    )
-  )
-    return;
+  if (!confirm("Only proceed if this site permits these automated public reads. Never submit private or signed addresses.\n\n1. " +
+      new URL(url).origin + "/robots.txt\n2. " + url +
+      "\n\nNo redirects or linked resources. The service keeps the URL and findings for one hour plus cleanup time. Check now?")) return;
   if (!setTarget(state, url)) return;
   const p = project,
     d = state,
     run = { log: [], stage: "queued" },
-    job = { startedAt: Date.now(), targetUrl: url };
+    job = { startedAt: Date.now(), targetUrl: url, build: state.fields.version || "" };
   d.websiteScan = job;
   runs.set(p.id, run);
   log(run, "Submitting");
   go(2);
   try {
-    if (
-      location.protocol === "file:" ||
-      (await api("/api/v1/health")).service !== "release-checklist-api"
-    )
-      throw Error("Open the Laravel preview to scan.");
+    if (location.protocol === "file:") throw Error("Open the Laravel preview to scan.");
+    const health = await api("/api/v1/health");
+    if (health.service !== "release-checklist-api" || health.public_read_contract !== 2)
+      throw Error("Public checks are unavailable on this server version. Reload Checklist before retrying.");
     if (p.data.websiteScan !== job || !samePageTarget(p.data.websiteUrl, url)) return;
+    if (job.cancelRequested) {
+      finishPartial(p, job, {}, "Scan cancelled before submission.");
+      return;
+    }
     const target = new URL(url);
     target.hash = "";
-    const result = await api("/api/v1/scans", {
+    const result = await api("/api/v2/scans", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ url: target.href }),
+      body: JSON.stringify({ url: target.href, public_read: true }),
     });
-    if (p.data.websiteScan !== job) return;
     if (!result.id || !result.token) throw Error("Invalid scan response");
     Object.assign(job, { id: result.id, token: result.token });
+    if (p.data.websiteScan === job) persist(p);
+    if (p.data.websiteScan !== job || job.cancelRequested) {
+      await cancelJob(p, job);
+      return;
+    }
     log(run, "Queued");
-    persist(p);
     redraw(p);
     resume(p);
   } catch (e) {
-    if (p.data.websiteScan === job) {
-      d.websiteScan = null;
-      run.error = e.message;
-      persist(p);
-      redraw(p);
-    }
+    if (p.data.websiteScan === job) finishPartial(p, job, {}, e.message);
   }
 }
+function finishPartial(p, job, results, message) {
+  if (p.data.websiteScan !== job) return;
+  const run = runs.get(p.id) || { log: [] };
+  runs.set(p.id, run);
+  run.error = message;
+  p.data.websiteScan = null;
+  if (job.targetUrl && samePageTarget(p.data.websiteUrl, job.targetUrl)) {
+    const last = p.data.websiteAttempt;
+    const previous = last?.checks?.length ? last : last?.previous;
+    p.data.websiteAttempt = normalizeReport({
+      ...results, previous, checks: results?.checks || [], partial: true, outcome: message,
+      build: job.build, target_url: job.targetUrl, requested_url: job.targetUrl, final_url: job.targetUrl,
+    });
+  }
+  persist(p);
+  redraw(p);
+}
+async function cancelJob(p, job) {
+  try {
+    const r = await api("/api/v1/scans/" + encodeURIComponent(job.id), {
+      method: "DELETE", headers: { Authorization: "Bearer " + job.token, Accept: "application/json", "X-Checklist-Report": "2" },
+    });
+    if (job !== p.data.websiteScan) return;
+    if (r.id !== job.id) throw Error();
+    if (r.status === "cancelled") finishPartial(p, job, r.results, "Scan cancelled. A request already in flight may finish.");
+    else resume(p);
+  } catch {
+    if (job !== p.data.websiteScan) return;
+    job.cancelRequested = false;
+    const run = runs.get(p.id) || {log: []};
+    run.error = "Cancellation could not be confirmed. Retry cancellation or check progress.";
+    runs.set(p.id, run);
+    redraw(p);
+    resume(p);
+  }
+}
+function detachScan() {
+  const job = state.websiteScan;
+  if (!job || !confirm("Stop tracking locally? Cancellation is unconfirmed. The service may finish the submitted requests.")) return;
+  finishPartial(project, job, runs.get(project.id)?.latest, "Tracking stopped. Server cancellation was not confirmed.");
+}
 function stopTracking() {
-  if (!confirm("Stop tracking this scan? The server may finish it in the background.")) return;
-  state.websiteScan = null;
-  runs.delete(project.id);
-  persist(project);
-  render();
+  const job = state.websiteScan;
+  if (!job || !confirm("Cancel this scan? A request already in flight may finish.")) return;
+  job.cancelRequested = true;
+  if (job.id) cancelJob(project, job);
 }
 function retry() {
   if (state.websiteScan?.id) {
@@ -1715,15 +1847,16 @@ function retry() {
 async function resume(p) {
   const d = p.data,
     job = d.websiteScan;
-  if (!job?.id || polling.has(job.id)) return;
+  if (!job?.id || polling.has(job)) return;
   if (location.protocol === "file:") {
     runs.set(p.id, {
       error: "Open the local Laravel preview to resume scans.",
     });
     return;
   }
-  polling.add(job.id);
+  polling.add(job);
   const run = runs.get(p.id) || { log: [] };
+  run.log ||= [];
   runs.set(p.id, run);
   let errors = 0;
   try {
@@ -1731,12 +1864,13 @@ async function resume(p) {
       throw Error("Scan service unavailable");
     const deadline = Date.now() + 180000;
     while (p.data.websiteScan === job && project === p) {
-      if (Date.now() >= deadline) throw Error("Scan is taking longer than expected. Retry or stop tracking to start again.");
+      if (Date.now() >= deadline) throw Error("Scan is taking longer than expected. Retry or cancel the scan to start again.");
       let r;
       try {
         r = await api("/api/v1/scans/" + encodeURIComponent(job.id), {
           headers: {
             Authorization: "Bearer " + job.token,
+            "X-Checklist-Report": "2",
             Accept: "application/json",
           },
         });
@@ -1744,32 +1878,38 @@ async function resume(p) {
       } catch (e) {
         if (p.data.websiteScan !== job) return;
         if ([404, 410].includes(e.code)) {
-          d.websiteScan = null;
-          persist(p);
-          throw Error("Scan expired. Start another scan.");
+          finishPartial(p, job, run.latest, "Scan expired. Start another scan.");
+          return;
         }
         if (++errors > 3) throw e;
         await new Promise((resolve) => setTimeout(resolve, 2000 * errors));
         continue;
       }
-      if (p.data.websiteScan !== job) return;
+      if (p.data.websiteScan !== job || project !== p) return;
       if (r.id !== job.id || !samePageTarget(job.targetUrl, d.websiteUrl))
         throw Error("Scan target mismatch");
-      if (r.status === "failed") {
-        d.websiteScan = null;
-        run.checks = [];
-        persist(p);
-        throw Error(r.error || "Scan failed");
+      if (r.status === "failed" || r.status === "cancelled") {
+        finishPartial(p, job, r.results, r.error || "Scan cancelled.");
+        return;
       }
       if (r.status === "completed") {
         const report = normalizeReport({
           ...r.results,
+          build: job.build,
           target_url: job.targetUrl,
         });
-        if (!samePageTarget(report.requested_url, stripQuery(job.targetUrl)))
+        if (!report || !samePageTarget(report.requested_url, stripQuery(job.targetUrl)))
           throw Error("Scan target mismatch");
+        if (report.checks.some((c) => c.key === "source" && c.status === "unavailable")) {
+          finishPartial(p, job, report, "The original HTML was unavailable. Earlier HTML evidence remains historical.");
+          return;
+        }
+        const interrupted = d.websiteAttempt?.checks?.length ? d.websiteAttempt : d.websiteAttempt?.previous;
+        if (d.websiteReport) report.previous = normalizeReport(d.websiteReport, false);
+        if (interrupted) report.previousPartial = normalizeReport(interrupted, false);
         log(run, "Report ready");
         report.activity = run.log;
+        d.websiteAttempt = null;
         d.websiteReport = report;
         d.websiteScan = null;
         runs.delete(p.id);
@@ -1778,15 +1918,21 @@ async function resume(p) {
         else redraw(p);
         return;
       }
+      run.latest = r.results;
       const next = r.results?.stage || r.status;
-      if (run.stage !== next || run.hops !== r.results?.hops) {
+      if (run.stage !== next || run.seq !== r.results?.seq) {
+        run.seq = r.results?.seq;
+        run.requests = r.results?.requests || [];
         run.stage = next;
         run.hops = r.results?.hops;
         log(
           run,
           {
             connecting: "Connecting",
-            redirect: "Redirect " + run.hops,
+            robots: "Checking crawler rules",
+            policy: "Crawler rules reviewed",
+            page: "Reading submitted page",
+            headers: "Response headers recorded",
             html: "Reading HTML",
             running: "Running",
             queued: "Queued",
@@ -1798,10 +1944,11 @@ async function resume(p) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
   } catch (e) {
+    if (p.data.websiteScan !== job) return;
     run.error = e.message;
     redraw(p);
   } finally {
-    polling.delete(job.id);
+    polling.delete(job);
   }
 }
 async function startChecklist() {

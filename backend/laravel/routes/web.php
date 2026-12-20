@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, ValidateCsrfToken::class])->group(function (): void {
+    Route::get('/readiness/{script}.js', fn (string $script) => response()->file(
+        base_path('../../readiness/'.$script.'.js'),
+        ['Content-Type' => 'text/javascript; charset=utf-8'],
+    ))->whereIn('script', ['catalogue', 'register', 'documents', 'scope', 'evidence', 'cards', 'browser-report', 'rules', 'recommendations']);
     Route::get('/sync.js', fn () => response()->file(base_path('../../sync.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
     Route::get('/', fn () => response()->file(base_path('../../index.html')));
     Route::get('/app.js', fn () => response()->file(base_path('../../app.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));

@@ -9,4 +9,4 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::call(fn () => WebsiteScan::query()->where('expires_at', '<=', now())->delete())->hourly();
+Schedule::call(fn () => WebsiteScan::query()->where('expires_at', '<=', now())->delete())->everyFiveMinutes();

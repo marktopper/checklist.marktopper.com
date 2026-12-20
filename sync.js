@@ -280,9 +280,14 @@ const cloud = (() => {
       ...p.data,
       websiteScan: null,
       websiteReport: null,
+      websiteReportV2: null,
+      localEvidence: null,
+      snapshots: null,
+      websiteAttempt: null,
     });
     delete data.websiteScan;
     delete data.websiteReport;
+    delete data.websiteAttempt;
     if (hasSensitiveUrlSuffix(data.websiteUrl)) {
       data.websiteUrl = stripQuery(data.websiteUrl);
       for (const key of Object.keys(data.checks))
@@ -326,13 +331,16 @@ const cloud = (() => {
         if (
           a !== base[incoming.id] ||
           (!sameTarget &&
-            (existing.data.websiteScan || existing.data.websiteReport)) ||
+            (existing.data.websiteScan || existing.data.websiteReport || existing.data.websiteAttempt)) ||
           hasSensitiveUrlSuffix(existing.data.websiteUrl)
         ) {
           const copy = {
             ...existing,
             id: uid(),
             name: existing.name + " (local copy)",
+            // A live job belongs to exactly one project. On URL conflict only
+            // the local copy still points to the address we actually checked.
+            data: {...existing.data, websiteScan: sameTarget ? null : existing.data.websiteScan},
           };
           result.set(copy.id, copy);
           conflicts++;
@@ -343,6 +351,9 @@ const cloud = (() => {
         updatedAt: new Date().toISOString(),
         data: {
           ...incoming.data,
+          localEvidence: existing?.data.localEvidence,
+          snapshots: existing?.data.snapshots,
+          websiteAttempt: sameTarget ? existing.data.websiteAttempt : null,
           websiteReport: sameTarget
             ? (existing.data.websiteReport ?? null)
             : null,

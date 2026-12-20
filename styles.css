@@ -1021,3 +1021,37 @@ dialog::backdrop {
     padding: 20px;
   }
 }
+
+.evidence-link, .evidence-link div {
+  display:flex;
+  align-items:center;
+  gap:.75rem;
+  flex-wrap:wrap;
+}
+.evidence-link {
+  padding:1rem;
+  justify-content:space-between;
+  margin:1.2rem 0;
+  background:#eef4ff;
+  border-radius:14px;
+}
+.evidence-link svg { color:var(--blue) }
+.evidence-link small { color:#40516d }
+.file-review, #evidence-list section { margin:1.2rem 0 }
+.file-review input, .file-review select { width:100%; max-width:100% }
+.file-review label[hidden] { display:none }
+#evidence-list summary { gap:1rem; align-items:start }
+#evidence-list summary strong { text-align:right }
+#evidence-list footer { flex-wrap:wrap; align-items:center }
+#evidence-list p { max-width:74ch }
+#evidence-list details:target { outline:2px solid var(--blue) }
+
+.card-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:1.2rem; align-items:start }
+.card-grid label { display:block; margin:1em 0 }
+.card-grid select,.card-grid textarea { width:100% }
+.card-grid textarea { min-height:7em }
+.card-grid footer { flex-wrap:wrap }
+#card-preview svg { display:block; width:100%; height:auto; margin:1.5rem 0 }
+.milestones { display:flex; flex-wrap:wrap; gap:.5em }
+.milestones span { background:#e2f7ed; color:#075d38; padding:.45em .7em; border-radius:1.5em }
+@media (max-width:980px) { .card-grid { grid-template-columns:minmax(0,1fr) } }

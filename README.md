@@ -8,7 +8,7 @@ A practical, reusable checklist for releasing websites and desktop, mobile, and 
 
 Open [`index.html`](index.html) for the interactive version. Choose the release type first, then work through the sections that apply. Progress and multiple projects are saved in this browser; use **Export JSON** and **Import JSON** to move or back up a project. Manual checks stay manual even when a related automated scan passes.
 
-For local queued website checks, run the Laravel API, its queue worker, and the Rust auditor using [`backend/README.md`](backend/README.md). The scanner checks public HTTP(S) pages only and reports limited response/header/HTML evidence. It does not replace manual review or confirm legal, accessibility, or business requirements. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design and security boundaries.
+For local queued website checks, run the Laravel API, its queue worker, and the Rust auditor using [`backend/README.md`](backend/README.md). The scanner checks permitted public HTTPS pages only and reports limited response/header/HTML evidence. It does not replace manual review or confirm legal, accessibility, or business requirements. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design and security boundaries.
 
 Use this for each release. Mark a box only when there is evidence that the item is complete. Write `N/A` with a short reason when a check does not apply. Track owners, evidence, and exceptions in your release ticket or notes. Adapt the list to your product, risk, supported platforms, and applicable laws; it is a starting point, not a substitute for a security assessment or legal advice.
 

@@ -1,0 +1,209 @@
+// A private, browser-only set of evidence summaries per project. File contents
+// and intermediate document values are discarded as soon as evaluation ends.
+const releaseEvidence = (() => {
+  const phase = readinessRegister.items.filter(c=>c.phase==="First");
+  const byKey = new Map(phase.map(c=>[c.id,c]));
+  const labels = {
+    pass:"Passed",fail:"Failed",warning:"Needs review",not_detected:"Not detected",
+    unavailable:"Unavailable",skipped:"Skipped",not_applicable:"Not applicable",manual:"Manual",
+  };
+  const docTypes = {
+    securitytxt:"Security contact file · /.well-known/security.txt",
+    hackertxt:"Optional testing policy · /hacker.txt",
+    sitemap:"Sitemap XML",
+  };
+  const details = {
+    "rollout-start":"Rollout starts", "rollout-end":"Rollout ends",
+    "backup-owner":"Backup contact", features:"Features, comma separated",
+    "waiver-owner":"Exception owner", "waiver-date":"Exception review date",
+    "release-notes":"Release notes, including version",
+  };
+  function profile() {
+    const fields = {...details};
+    for (const k of state.platforms) fields["support-"+k] = types[k]+" · supported versions";
+    return '<details><summary>Release evidence settings</summary><p>These details follow your project sync preferences. Keep private information out of notes.</p>'+
+      Object.entries(fields).map(([k,label])=>'<label class="field">'+esc(label)+
+        '<input type="'+(["rollout-start","rollout-end","waiver-date"].includes(k)?"date":"text")+
+        '" maxlength="500" name="'+esc(k)+'" value="'+esc(state.fields[k])+'"></label>').join("")+'</details>';
+  }
+  function clean(raw) {
+    if (!raw || typeof raw!=="object" || Array.isArray(raw)) return {};
+    const output={};
+    for (const [id,row] of Object.entries(raw)) {
+      if (!row || typeof row.key!=="string" || !byKey.has(row.key)) continue;
+      const profile=["desktop","mobile","tablet","matrix","unspecified"].includes(row.profile)?row.profile:null;
+      const method=["browser","axe","lighthouse","journey","manifest"].includes(row.method)?row.method:null;
+      const key=method && profile ? [row.key,method,profile].join(":") : row.key;
+      if (key!==id || !Object.hasOwn(labels,row.status) ||
+        typeof row.details!=="string" || row.details.length>1000 ||
+        typeof row.source!=="string" || row.source.length>100 ||
+        typeof row.scope!=="string" || row.scope.length>140 ||
+        !Number.isSafeInteger(row.time) || row.time<0 || row.time>Date.now()+60000 ||
+        typeof row.build!=="string" || row.build.length>100 ||
+        typeof row.target!=="string" || row.target.length>2048 ||
+        (row.target && (!isHttpUrl(row.target)||hasEmbeddedCredentials(row.target)||hasSensitiveUrlSuffix(row.target)))) continue;
+      output[id]={key:row.key,profile,method,status:row.status,details:row.details,source:row.source,scope:row.scope,
+        expiresAt:Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,time:row.time,build:row.build,target:row.target,imported:row.imported===true};
+    }
+    return output;
+  }
+  function eligible() {
+    return phase.filter(c=>c.platform==="All" || (c.platform==="Website" && web()));
+  }
+  function results() {
+    const day = new Date();
+    const localDate = new Date(day - day.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const local=scopeChecks.evaluate(state,rows().map(r=>r.id),localDate,reviewCards.clean(state.snapshots).filter(r=>r.build!==state.fields.version).at(-1)?.scope);
+    const saved=clean(state.localEvidence);
+    const latest=retainedFindings();
+    return eligible().map(item=>{
+      const choices=[];
+      const projectResult=local.find(c=>c.key===item.id);
+      if(projectResult) choices.push({...projectResult,time:Date.now(),stale:false});
+      for(const row of latest.filter(c=>c.key===item.id)) {
+        choices.push({...row,source:"Public response",time:row.observedAt*1000});
+      }
+      for(const record of Object.values(saved).filter(r=>r.key===item.id)) {
+        const expired=record.key==="securitytxt" && record.status==="pass" &&
+          (!record.expiresAt || record.expiresAt<=Date.now());
+        const stale=expired || record.imported || !record.build || record.build!==state.fields.version ||
+          hasSensitiveUrlSuffix(state.websiteUrl) || record.target!==stripQuery(state.websiteUrl||"") ||
+          Date.now()-record.time>86400000;
+        const details=expired?"Contact document expiry reached or unknown. Select a current copy.":record.details;
+        choices.push({...record,stale,details});
+      }
+      const ranking=["fail","warning","unavailable","manual","not_detected","skipped","not_applicable","pass"];
+      choices.sort((a,b)=>Number(!!a.stale)-Number(!!b.stale) ||
+        ranking.indexOf(a.status)-ranking.indexOf(b.status));
+      const finding=choices[0];
+      const stale=!!finding?.stale;
+      const current=choices.filter(r=>!r.stale);
+      const conflict=current.some(r=>r.status==="pass") && current.some(r=>["fail","warning"].includes(r.status));
+      const status=conflict?"warning":finding?.status || "manual";
+      return {item,finding,status,stale,conflict,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
+        source:finding?.source || "Manual review",
+        measured:!!finding && !stale && ["pass","fail","warning"].includes(finding.status)};
+    });
+  }
+  function store(records) {
+    const time=Date.now();
+    const next={...clean(state.localEvidence)};
+    for(const entry of records) {
+      const key=entry.method ? [entry.key,entry.method,entry.profile].join(":") : entry.key;
+      if(next[key]?.time>entry.time) return notify("A newer observation already exists. Import a current report.");
+      next[key]={...entry,time:entry.time || time,build:state.fields.version || "",target:stripQuery(state.websiteUrl||"")};
+    }
+    state.localEvidence=clean(next);
+    persist();
+    update();
+    if (!dirty.has(project.id)) notify("Saved the local summary. File contents were discarded.");
+    else if (state.auto===false) notify("Summary is unsaved. Use Save now to keep it.");
+  }
+  async function review(form) {
+    const snapshot=[project,state,state.websiteUrl,state.fields.version];
+    const id=form.elements.documentType.value, file=form.elements.documentFile.files[0];
+    const observed=id==="sitemap"?"supplied":form.elements.observed.value;
+    try {
+      let text="";
+      if (observed==="supplied") {
+        if (!file || file.size>(id==="sitemap"?524288:65536))
+          return notify("Choose a UTF-8 document within the indicated size limit.");
+        text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+      }
+      if (!form.isConnected || snapshot[0]!==project || snapshot[1]!==state ||
+          snapshot[2]!==state.websiteUrl || snapshot[3]!==state.fields.version) return;
+      const records=id==="sitemap" ? publicDocuments.sitemap(text,state.websiteUrl,form.elements.canonical.value) :
+        [publicDocuments.review(id,text,state.websiteUrl,observed)];
+      store(records);
+      form.reset();
+      form.elements.documentType.onchange();
+      document.getElementById("evidence-search").value="";
+      document.getElementById("evidence-state").value="";
+      update();
+      const entry=document.getElementById("evidence-"+records[0].key);
+      if (entry) {entry.open=true;entry.querySelector("summary").focus();}
+    } catch { notify("The file could not be read as UTF-8. Choose a complete plain text or XML file."); }
+  }
+  async function importReport(form) {
+    const target=[state,project,state.fields.version,state.websiteUrl];
+    const file=form.elements.report.files[0];
+    if (!file || file.size>262144) return notify("Choose a browser summary up to 256 KiB.");
+    try {
+      const doc=JSON.parse(await file.text());
+      if (!form.isConnected || target[0]!==state || target[1]!==project ||
+        target[2]!==state.fields.version || target[3]!==state.websiteUrl) return;
+      const records=browserReport.verify(doc,state);
+      if(!confirm("Import "+records.length+" owner-supplied observations for this exact build? Matching local records will be replaced. Nothing is uploaded.")) return;
+      store(records);
+      form.reset();
+    } catch { notify("Invalid summary. Check the target, version, date and browser format."); }
+  }
+  function reportForm() {
+    return '<details class="file-review"><summary>Import an owner-run browser report</summary>'+
+      '<p>Use an authorized test build and a sanitized checklist-browser v1 JSON summary. Confirm the URL and version match this release. Results are self-reported, remain local and expire after 24 hours.</p>'+
+      '<form onsubmit="event.preventDefault();releaseEvidence.importReport(this)"><label class="field">Browser report · 256 KiB maximum<input name="report" type="file" accept=".json,application/json" required></label>'+
+      '<button class="primary">Import browser summary</button></form></details>';
+  }
+  function documentForm() {
+    return '<details class="file-review"><summary>Review public documents on this device</summary>'+
+      '<p>Choose an authorized local copy. No files are uploaded. Neither document grants permission to test a site. Publication and legal decisions require human review.</p>'+
+      '<form onsubmit="event.preventDefault();releaseEvidence.review(this)">'+
+      '<label class="field">Document<select name="documentType" onchange="releaseEvidence.fileMode(this.form)">'+
+      Object.entries(docTypes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join("")+
+      '</select></label><label class="field">Observed status<select name="observed" onchange="releaseEvidence.fileMode(this.form)">'+
+      '<option value="supplied">I have a local copy</option><option value="missing">Missing</option><option value="blocked">Blocked</option><option value="unreachable">Inaccessible</option><option value="unknown">Unverified</option></select></label>'+
+      '<label class="field" hidden>Intended canonical URL<input type="url" name="canonical" placeholder="Uses the project URL"></label>'+
+      '<label class="field">UTF-8 text up to 64 KiB or XML up to 512 KiB<input name="documentFile" type="file" accept=".txt,.xml,text/plain,application/xml"></label>'+
+      '<button class="primary">Review locally</button></form></details>';
+  }
+  function fileMode(form) {
+    const xml=form.elements.documentType.value==="sitemap";
+    form.elements.canonical.parentElement.hidden=!xml;
+    form.elements.canonical.disabled=!xml;
+    form.elements.observed.parentElement.hidden=xml;
+    form.elements.documentFile.parentElement.hidden=!xml && form.elements.observed.value!=="supplied";
+  }
+  function view() {
+    return '<div class="title"><h1>Release evidence</h1><button onclick="go(3)">Edit release</button></div>'+
+      '<p>Review supporting observations for this build. Only your manual decisions count toward the main checklist.</p>'+
+      (web()?documentForm()+reportForm():"")+
+      '<div class="filters"><input id="evidence-search" type="search" aria-label="Find evidence" placeholder="Find evidence" oninput="releaseEvidence.update()">'+
+      '<select aria-label="Evidence status" id="evidence-state" onchange="releaseEvidence.update()"><option value="">All statuses</option>'+
+      Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select></div>'+
+      '<p role="status" id="evidence-count"></p><div id="evidence-list"></div>';
+  }
+  function update() {
+    const root=$("#evidence-list");
+    if (!root) return;
+    const key=$("#evidence-search").value.trim().toLowerCase(),status=$("#evidence-state").value;
+    const all=results();
+    const display=all.filter(({item,status:s})=>(!status||s===status) &&
+      [item.id,item.label,item.expected,item.section].some(v=>v.toLowerCase().includes(key)));
+    $("#evidence-count").textContent=display.length+" of "+all.length+" observations · "+all.filter(r=>r.measured).length+" current measurements";
+    const groups = new Map();
+    for(const row of display){
+      if(!groups.has(row.item.section)) groups.set(row.item.section,[]);
+      groups.get(row.item.section).push(row);
+    }
+    root.innerHTML=[...groups].map(([heading,items])=>'<section><h2>'+esc(heading)+'</h2>'+items.map(detail).join("")+'</section>').join("") || "<p>No matching evidence.</p>";
+  }
+  function detail({item,finding,status,stale,source,time,build,alternatives,conflict}) {
+    const [section]=item.anchor.split("-");
+    const warning=stale?"Historical or unverified · ":"";
+    return '<details id="evidence-'+item.id+'"><summary>'+esc(item.label)+'<strong class="'+
+      (status==="pass"?"Passed":["warning","fail"].includes(status)?"Attention":"")+'">'+esc(labels[status])+'</strong></summary>'+
+      '<p><b>'+esc(item.id)+' · '+esc(source)+'</b> · '+esc(item.feature)+'</p>'+
+      '<p>'+esc(item.expected)+'</p><p class="hint">'+warning+
+      esc(finding?.details || "No observation yet. Review the indicated requirement and record the result on its checklist row.")+'</p>'+
+      (finding?'<p>'+esc(build || "Unversioned")+" · "+esc(time?new Date(time).toLocaleString():"Time unavailable")+
+      " · "+esc(finding.scope || "Submitted page")+'</p>':"")+
+      (conflict?'<p class="warn">Conflicting results. Compare the profiles and sources before confirming.</p>':"")+
+      alternatives.map(r=>'<p>'+(r.stale?"Historical · ":"")+esc(r.scope || r.source)+" · "+esc(r.build || "Unversioned")+" · "+
+        esc(r.time?new Date(r.time).toLocaleString():"No time")+" · "+esc(r.status)+" · "+esc(r.details)+'</p>').join("")+
+      '<p>'+esc(item.impact)+' '+esc(item.uncertainty)+'</p>'+
+      '<p>'+esc(item.remediation)+'</p><footer><a target="_blank" rel="noopener noreferrer" href="'+esc(item.guide)+'">Free guide ↗</a>'+
+      '<button onclick="openGroup('+section+',&quot;'+item.anchor+'&quot;)">Review checklist row</button></footer>'+
+      recommendations.advice(item,finding && {...finding,source},stale || conflict)+'</details>';
+  }
+  return {view,update,review,importReport,fileMode,profile,clean,results};
+})();

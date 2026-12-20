@@ -16,7 +16,7 @@ Never convert a missing signal into a pass. Clearly distinguish technical eviden
 
 ## First implementation slice
 
-- Projects and release data are stored in the user's browser. A project can be exported to or imported from a versioned JSON file. The scan API makes submitted URLs and reports inaccessible after 24 hours; hourly scheduled cleanup physically removes expired scan records on the next run. Expired rows remain in the database if the scheduler is stopped. It does not store project data.
+- Projects and release data are stored in the user's browser. A project can be exported to or imported from a versioned JSON file. The scan API makes submitted URLs and reports inaccessible after one hour. Scheduled cleanup every five minutes physically removes expired scan records on the next run. Expired rows remain in the database if the scheduler is stopped. It does not store project data.
 - Checked-item keys currently follow checklist section and item positions. Preserve that order or add an explicit key migration before reorganizing checklist items.
 - Laravel 12 owns the HTTP API, scan records, request limits, queue dispatch, retries, scan status, and retention. The local queue driver is Laravel's database queue; a separate `php artisan queue:work` process handles scans. Redis/Horizon can replace the driver when a hosted deployment needs scaling and queue dashboards.
 - A separate Rust/Axum service performs small, bounded HTTP checks. Laravel calls it only from a queued job. The Rust service accepts an internal bearer token and binds to loopback in local development.
@@ -27,15 +27,15 @@ Never convert a missing signal into a pass. Clearly distinguish technical eviden
 
 An arbitrary URL is an untrusted server-side fetch request. The scanner therefore:
 
-- accepts only HTTP and HTTPS on standard ports;
+- accepts HTTPS on the standard port after an explicit public-read confirmation, with query strings and fragments rejected.
 - rejects credentials in URLs and private, loopback, link-local, reserved, and special-purpose IP ranges;
 - resolves hostnames and pins the checked connection to the validated addresses to reduce DNS rebinding risk;
 - disables system proxy use and automatic redirect following;
-- validates each redirect target as a new URL and caps the redirect count;
+- stops on redirects and explicitly disables HTTP retries.
 - applies connection and request timeouts, a 512 KiB response-body limit, and no subresource fetching;
 - returns short evidence summaries rather than storing or rendering fetched HTML; query strings and fragments are omitted from reported URL evidence.
 
-The requested URL still needs its full query string to perform the scan and is stored in the scan record until its 24-hour access window expires. The interface warns before scanning URLs with query strings and before exporting projects that contain them. Avoid signed or private URLs.
+Ordinary retrieval requires permission under site rules. The first request evaluates [crawler policy](https://www.rfc-editor.org/rfc/rfc9309.html). A missing file (404 or 410) supplies no authority. Unclear rules, refusals, rate limits and challenges stop the job. The second request reads the submitted page only. Laravel authorizes each step separately. See the [API contract](backend/README.md) for rate limits, cancellation, legacy polling and cleanup. The browser caches the last completed result for a minute, retains partial attempts separately and excludes scan data from account documents.
 
 Before a public deployment, also enforce outbound network policy at the container/network layer, authenticate and quota scan creation, and monitor abuse. Application-level URL filtering is one layer of the boundary, not a replacement for egress controls.
 
