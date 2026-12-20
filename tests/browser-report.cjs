@@ -32,6 +32,8 @@ const fake=name=>name==="axe" ? {url:doc.target,timestamp:"2020-01-01T00:00:00Z"
     audits:{"largest-contentful-paint":{numericValue:name==="a"?4000:2000},
       "network-requests":{details:{items:[{url:"PRIVATE"}]}}}};
 const converted=aggregate(cfg,fake);
+const mixed=aggregate(cfg,name=>name==="axe"?{...fake(name),violations:[{id:"aria-input-field-name",nodes:[{}]}],passes:[{id:"button-name",nodes:[{}]}]}:fake(name));
+assert.equal(verify(mixed,project).find(r=>r.key==="c050").status,"fail");
 assert.ok(!JSON.stringify(converted).includes("PRIVATE"));
 assert.equal(verify(converted,project).find(r=>r.key==="c052").status,"fail");
 assert.equal(verify(converted,project).find(r=>r.key==="c066").status,"pass");
@@ -45,3 +47,20 @@ assert.throws(()=>aggregate({...cfg,build:{}},fake));
 assert.throws(()=>aggregate(cfg,name=>({...fake(name),timestamp:null})));
 assert.throws(()=>aggregate(cfg,name=>({...fake(name),fetchTime:"2099-01-01T00:00:00Z"})));
 for(const id of [37,41,70,71]) assert.throws(()=>run({...base,id,source:"axe",values:[1],limit:1,profile:"mobile"}));
+const trace={build:cfg.build,target:cfg.target,time:cfg.time,profile:"mobile",required:["/","/missing"],
+  thirdPartyBudget:{bytes:1000,executionMs:30},
+  pages:[{path:"/",title:"Index",description:"Description",status:200,finalPath:"/",expectedPath:"/",
+    runtime:{exceptions:2,baseline:1,hydrationWarnings:0,renderMs:1000,timeoutMs:2000,refreshedStatus:200,dialog:{entered:true,returned:false}},
+    links:[{kind:"internal",to:"/PRIVATE",status:404},{kind:"privacy",to:"/policy",status:403}],
+    resources:[{type:"script",status:200,url:"https://cdn.example/PRIVATE",bytes:300,executionMs:60},
+      {type:"api",status:500,url:"https://api.example/PRIVATE",bytes:200,executionMs:0}]}]};
+const details={};
+const result=aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>trace,details);
+const inspected=verify(result,project);
+for(const [id,status] of [["c013","manual"],["c022","fail"],["c029","fail"],["c037","fail"],["c039","fail"],["c041","pass"],["c057","fail"],["c077","fail"]])
+  assert.equal(inspected.find(r=>r.key===id).status,status,id);
+assert.ok(!JSON.stringify(result).includes("PRIVATE"));
+assert.ok(JSON.stringify(details).includes("PRIVATE"));
+assert.equal(details.thirdParties["https://cdn.example"].executionMs,60);
+assert.equal(details.resources["https://cdn.example script"].bytes,300);
+assert.equal(details.services["https://api.example 500"],1);

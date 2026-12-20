@@ -4,7 +4,7 @@ const releaseEvidence = (() => {
   const phase = readinessRegister.items.filter(c=>c.phase==="First");
   const byKey = new Map(phase.map(c=>[c.id,c]));
   const labels = {
-    pass:"Passed",fail:"Failed",warning:"Needs review",not_detected:"Not detected",
+    historical:"Historical",pass:"Passed",fail:"Failed",warning:"Needs review",not_detected:"Not detected",
     unavailable:"Unavailable",skipped:"Skipped",not_applicable:"Not applicable",manual:"Manual",
   };
   const docTypes = {
@@ -18,13 +18,23 @@ const releaseEvidence = (() => {
     "waiver-owner":"Exception owner", "waiver-date":"Exception review date",
     "release-notes":"Release notes, including version",
   };
+  const excludedKey=feature=>"exclude-"+feature.toLowerCase().replaceAll(" ","-");
+  function exclusions(){
+    const features=[...new Set(phase.filter(c=>c.platform==="Website" && c.feature!=="Core").map(c=>c.feature))].sort();
+    return '<details><summary>Optional website features</summary><p>Exclude only features your release does not offer. This changes evidence totals. Scope changes require manual reconfirmation.</p>'+
+      features.map(feature=>{
+        const key=excludedKey(feature);
+        return '<label class="field">'+esc(feature)+'<select name="'+key+'"><option value="">Include in review</option>'+
+          '<option value="yes" '+(state.fields[key]==="yes"?"selected":"")+'>Not applicable</option></select></label>';
+      }).join("")+'</details>';
+  }
   function profile() {
     const fields = {...details};
     for (const k of state.platforms) fields["support-"+k] = types[k]+" · supported versions";
     return '<details><summary>Release evidence settings</summary><p>These details follow your project sync preferences. Keep private information out of notes.</p>'+
       Object.entries(fields).map(([k,label])=>'<label class="field">'+esc(label)+
         '<input type="'+(["rollout-start","rollout-end","waiver-date"].includes(k)?"date":"text")+
-        '" maxlength="500" name="'+esc(k)+'" value="'+esc(state.fields[k])+'"></label>').join("")+'</details>';
+        '" maxlength="500" name="'+esc(k)+'" value="'+esc(state.fields[k])+'"></label>').join("")+'</details>'+exclusions();
   }
   function clean(raw) {
     if (!raw || typeof raw!=="object" || Array.isArray(raw)) return {};
@@ -48,7 +58,8 @@ const releaseEvidence = (() => {
     return output;
   }
   function eligible() {
-    return phase.filter(c=>c.platform==="All" || (c.platform==="Website" && web()));
+    return phase.filter(c=>c.platform==="All" || (c.platform==="Website" && web() &&
+      (c.feature==="Core" || state.fields[excludedKey(c.feature)]!=="yes")));
   }
   function results() {
     const day = new Date();
@@ -79,7 +90,7 @@ const releaseEvidence = (() => {
       const stale=!!finding?.stale;
       const current=choices.filter(r=>!r.stale);
       const conflict=current.some(r=>r.status==="pass") && current.some(r=>["fail","warning"].includes(r.status));
-      const status=conflict?"warning":finding?.status || "manual";
+      const status=stale?"historical":conflict?"warning":finding?.status || "manual";
       return {item,finding,status,stale,conflict,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
         measured:!!finding && !stale && ["pass","fail","warning"].includes(finding.status)};
@@ -87,17 +98,22 @@ const releaseEvidence = (() => {
   }
   function store(records) {
     const time=Date.now();
+    if (!state.fields.version?.trim() || !state.websiteUrl || hasSensitiveUrlSuffix(state.websiteUrl) || hasEmbeddedCredentials(state.websiteUrl))
+      return notify("Set the release version and a clean website address in Settings before adding evidence.");
     const next={...clean(state.localEvidence)};
     for(const entry of records) {
       const key=entry.method ? [entry.key,entry.method,entry.profile].join(":") : entry.key;
       if(next[key]?.time>entry.time) return notify("A newer observation already exists. Import a current report.");
       next[key]={...entry,time:entry.time || time,build:state.fields.version || "",target:stripQuery(state.websiteUrl||"")};
     }
-    state.localEvidence=clean(next);
+    const validated=clean(next);
+    if(Object.keys(validated).length!==Object.keys(next).length) return notify("Check your release version and URL before saving evidence.");
+    state.localEvidence=validated;
     persist();
     update();
     if (!dirty.has(project.id)) notify("Saved the local summary. File contents were discarded.");
     else if (state.auto===false) notify("Summary is unsaved. Use Save now to keep it.");
+    return true;
   }
   async function review(form) {
     const snapshot=[project,state,state.websiteUrl,state.fields.version];
@@ -114,7 +130,7 @@ const releaseEvidence = (() => {
           snapshot[2]!==state.websiteUrl || snapshot[3]!==state.fields.version) return;
       const records=id==="sitemap" ? publicDocuments.sitemap(text,state.websiteUrl,form.elements.canonical.value) :
         [publicDocuments.review(id,text,state.websiteUrl,observed)];
-      store(records);
+      if(!store(records)) return;
       form.reset();
       form.elements.documentType.onchange();
       document.getElementById("evidence-search").value="";
@@ -134,9 +150,30 @@ const releaseEvidence = (() => {
         target[2]!==state.fields.version || target[3]!==state.websiteUrl) return;
       const records=browserReport.verify(doc,state);
       if(!confirm("Import "+records.length+" owner-supplied observations for this exact build? Matching local records will be replaced. Nothing is uploaded.")) return;
-      store(records);
+      if(!store(records)) return;
       form.reset();
     } catch { notify("Invalid summary. Check the target, version, date and browser format."); }
+  }
+  function originalForm() {
+    return '<details class="file-review" ontoggle="if(!this.open){this.querySelector(\'form\').reset();this.querySelector(\'pre\').textContent=\'\'}"><summary>Review original HTML locally</summary>'+
+      '<p>Paste a complete, authorized page source with private values removed. No scripts run or links load. Only result summaries are saved. The text preview disappears when closed.</p>'+
+      '<form autocomplete="off" onsubmit="event.preventDefault();releaseEvidence.source(this)">'+
+      '<label class="field">Intended indexing<select name="intent"><option value="public">Public in search</option><option value="hidden">Exclude from search</option></select></label>'+
+      '<label class="field">Original HTML · up to 512 KiB<textarea name="markup" spellcheck="false" maxlength="524288" required></textarea></label>'+
+      '<label><input required type="checkbox"> I supplied the full original response for this release</label>'+
+      '<button class="primary">Check source locally</button></form><pre style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre></details>';
+  }
+  function source(form) {
+    const preview=form.nextElementSibling;
+    preview.textContent="";
+    try {
+      const input=form.elements.markup.value;
+      if(new TextEncoder().encode(input).length>524288 || !input.trim()) throw Error();
+      const output=originalSource.analyze(input,state.websiteUrl,form.elements.intent.value);
+      if(!store(output.records)) return;
+      preview.textContent="Social preview · text only\n"+Object.entries(output.preview).map(([k,v])=>k+" · "+(v.slice(0,300) || "Not supplied")).join("\n");
+      form.reset();
+    } catch { notify("Check the original HTML size, encoding and public HTTPS project address."); }
   }
   function reportForm() {
     return '<details class="file-review"><summary>Import an owner-run browser report</summary>'+
@@ -166,7 +203,7 @@ const releaseEvidence = (() => {
   function view() {
     return '<div class="title"><h1>Release evidence</h1><button onclick="go(3)">Edit release</button></div>'+
       '<p>Review supporting observations for this build. Only your manual decisions count toward the main checklist.</p>'+
-      (web()?documentForm()+reportForm():"")+
+      (web()?documentForm()+originalForm()+reportForm():"")+
       '<div class="filters"><input id="evidence-search" type="search" aria-label="Find evidence" placeholder="Find evidence" oninput="releaseEvidence.update()">'+
       '<select aria-label="Evidence status" id="evidence-state" onchange="releaseEvidence.update()"><option value="">All statuses</option>'+
       Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select></div>'+
@@ -189,10 +226,11 @@ const releaseEvidence = (() => {
   }
   function detail({item,finding,status,stale,source,time,build,alternatives,conflict}) {
     const [section]=item.anchor.split("-");
-    const warning=stale?"Historical or unverified · ":"";
+    const warning=stale?"Historical or unverified · Observed "+esc(labels[finding.status])+" · ":"";
     return '<details id="evidence-'+item.id+'"><summary>'+esc(item.label)+'<strong class="'+
       (status==="pass"?"Passed":["warning","fail"].includes(status)?"Attention":"")+'">'+esc(labels[status])+'</strong></summary>'+
       '<p><b>'+esc(item.id)+' · '+esc(source)+'</b> · '+esc(item.feature)+'</p>'+
+      '<p>'+esc(item.method)+' · '+esc(item.authority)+'</p>'+
       '<p>'+esc(item.expected)+'</p><p class="hint">'+warning+
       esc(finding?.details || "No observation yet. Review the indicated requirement and record the result on its checklist row.")+'</p>'+
       (finding?'<p>'+esc(build || "Unversioned")+" · "+esc(time?new Date(time).toLocaleString():"Time unavailable")+
@@ -205,5 +243,5 @@ const releaseEvidence = (() => {
       '<button onclick="openGroup('+section+',&quot;'+item.anchor+'&quot;)">Review checklist row</button></footer>'+
       recommendations.advice(item,finding && {...finding,source},stale || conflict)+'</details>';
   }
-  return {view,update,review,importReport,fileMode,profile,clean,results};
+  return {view,update,review,source,importReport,fileMode,profile,clean,results};
 })();

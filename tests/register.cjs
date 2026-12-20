@@ -24,13 +24,32 @@ for (const item of items) {
   for (const key of ["label","expected","method","platform","input","authority","section",
       "severity","uncertainty","guide","remediation","test","reason","feature"]) assert.ok(item[key], item.id+" "+key);
   assert.equal(new URL(item.guide).protocol, "https:");
+  if(item.phase==="First") {
+    assert.ok(item.fixture && fs.existsSync(item.fixture),item.id);
+    assert.ok(!item.remediation.includes(item.expected),item.id);
+    assert.notEqual(item.method,"Pending");
+  }
   const links = rules.filter(rule=>rule.findings.includes(item.id)).map(rule=>rule.id);
   assert.deepEqual(item.recommendations,links.length?links:null,item.id);
 }
 for (const rule of rules) {
   for (const id of rule.findings) assert.ok(byId.has(id));
+  assert.equal(new URL(rule.guide).protocol,"https:");
   assert.equal(rule.status,"disabled");
   assert.equal(rule.vendor,null);
   assert.equal(rule.verifiedOn,null);
 }
 console.log("All 241 catalogue checks, 22 additional records and 50 inactive rule mappings reconcile.");
+const env=vm.createContext({state:{promotions:true,fields:{}},esc:s=>s});
+vm.runInContext(fs.readFileSync("readiness/rules.js","utf8")+"\n"+fs.readFileSync("readiness/recommendations.js","utf8"),env);
+const offers=vm.runInContext("recommendations",env);
+const issue={status:"warning",source:"Public response"}, canonical=byId.get("c001");
+assert.deepEqual(Array.from(offers.possible(canonical,issue,false),r=>r.id),["r06"]);
+for(const status of ["pass","manual","unavailable","not_applicable","skipped"]) assert.equal(offers.advice(canonical,{...issue,status},false),"");
+assert.equal(offers.advice(canonical,{...issue,source:"Owner report"},false),"");
+assert.equal(offers.advice({...canonical,severity:"blocker"},issue,false),"");
+assert.equal(offers.advice(canonical,issue,true),"");
+env.state.fields["suggestion-c001"]="r06";
+assert.doesNotMatch(offers.advice(canonical,issue,false),/href=/);
+env.state.promotions=false;
+assert.equal(offers.advice(canonical,issue,false),"");

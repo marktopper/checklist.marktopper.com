@@ -1,0 +1,61 @@
+// An inert template is never inserted into the page. Return only comparison
+// results. Metadata preview strings are transient and rendered with textContent.
+const originalSource = (() => {
+  function analyze(input,target,intent) {
+    if(typeof input!=="string" || input.length>524288 || /\uFFFD/.test(input)) throw Error("Incomplete UTF-8 input");
+    const page=new URL(target);
+    if(page.protocol!=="https:" || page.username || page.password || /[?#]/.test(target)) throw Error("Choose a public HTTPS release address first.");
+    const template=document.createElement("template");
+    template.innerHTML=input;
+    const doc=template.content;
+    const select=q=>Array.from(doc.querySelectorAll(q));
+    const tags=select("meta");
+    const value=k=>tags.find(t=>(t.getAttribute("property") || t.getAttribute("name") || "").toLowerCase()===k)?.content.trim() || "";
+    const records=[];
+    const info=(key,status,details)=>records.push({key,status,details,source:"Supplied source",scope:"Original HTML · no scripts or linked resources"});
+    const resolve=v=>{
+      if(!v) return null;
+      try {
+        const base=doc.querySelector("base[href]")?.getAttribute("href");
+        const url=new URL(v,base?new URL(base,page):page);
+        return url.protocol==="https:" && !url.username && !url.password ? url : null;
+      } catch {return null;}
+    };
+    const links=select("link[rel]").filter(n=>n.getAttribute("rel").toLowerCase().split(/\s+/).includes("canonical"));
+    const preferred=links.length===1 && resolve(links[0].getAttribute("href"));
+    info("c001",preferred?.href===page.href?"pass":"warning","Found "+links.length+" canonical links. Check the intended address if it differs from the submitted page.");
+    const robots=tags.filter(n=>n.name.toLowerCase()==="robots");
+    const hidden=robots.some(n=>/(?:^|[,\s])(noindex|none)(?:[,\s]|$)/i.test(n.content));
+    info("c002",(intent==="public")===hidden?"warning":"manual",(hidden?"Exclusion declared.":"No generic exclusion found.")+" Review response headers and audience. Indexing rules do not provide access control.");
+    const charset=select("meta[charset]");
+    info("c003",charset.length===1 && /^utf-8$/i.test(charset[0].getAttribute("charset"))?"manual":"warning","Review the original charset against the actual Content-Type response.");
+    const viewport=tags.filter(n=>n.name.toLowerCase()==="viewport");
+    const zoom=viewport.some(n=>/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*(?:0|1)(?:\D|$)/i.test(n.content));
+    info("c005",zoom?"warning":"manual",zoom?"Check magnification restrictions and allow at least 200% zoom.":"Confirm zoom on supported devices.");
+    const preview={};
+    for (const key of ["title","description","image","url"]) preview[key]=value("og:"+key);
+    const complete=preview.title && preview.description && resolve(preview.image) && resolve(preview.url);
+    info("c006",complete?"pass":"warning","Check the local social preview. Linked images and the wording still require review.");
+    const share=resolve(preview.url);
+    info("c008",share && preferred && share.href===preferred.href?"pass":"warning","Compare the social URL and preferred canonical address.");
+    preview.card=value("twitter:card");
+    for(const k of ["title","description","image"]) preview["card "+k]=value("twitter:"+k) || preview[k];
+    const valid=["summary","summary_large_image","app","player"].includes(preview.card);
+    info("c009",valid && preview["card title"] && preview["card description"] && resolve(preview["card image"])?"manual":"warning","Check the declared card type and preview fallback values. Platform-specific fields still need review.");
+    const json=select("script[type='application/ld+json' i]");
+    let invalid=0;
+    for(const el of json) {try {JSON.parse(el.textContent);} catch {invalid++;}}
+    info("c011",invalid?"warning":json.length?"manual":"not_detected",invalid+" malformed JSON-LD blocks out of "+json.length+". Validate selected types and required fields with your schema.");
+    for(const el of select("script,style,template")) el.remove();
+    const unfinished=/lorem ipsum|your company name|\[insert |coming soon/i.test(doc.textContent) ||
+      select("a[href]").some(n=>resolve(n.getAttribute("href"))?.hostname==="example.com");
+    info("c012",unfinished?"warning":"manual",unfinished?"Sample copy or links found. Proofread before launch.":"No common sample marker. Proofread the final text manually.");
+    const anchors=select('a[href^="#"]').map(a=>a.getAttribute("href").slice(1)).filter(Boolean);
+    const missing=anchors.filter(id=>{try{return !doc.getElementById(decodeURIComponent(id));}catch{return true;}});
+    info("c023",missing.length?"warning":anchors.length?"pass":"not_applicable",missing.length+" unresolved fragments among "+anchors.length+" same-document links.");
+    const headings=select("h1,h2,h3,h4,h5,h6").map(n=>Number(n.nodeName[1]));
+    info("c053",headings.filter(x=>x===1).length===1 && !headings.some((v,i)=>i && v>headings[i-1]+1)?"manual":"warning","Review heading levels and ensure the main heading names the page.");
+    return {records,preview};
+  }
+  return {analyze};
+})();

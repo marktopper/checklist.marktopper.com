@@ -54,6 +54,17 @@ async function exercise(browser) {
   await click("Import browser summary");
   await page.waitForSelector("#evidence-c066 .Passed");
   assert.match(await page.locator("#evidence-c066").textContent(),/median 2100/);
+  const source=page.getByText("Review original HTML locally",{exact:true});
+  await source.click();
+  const form=page.locator("form:has([name=markup])");
+  await form.locator("textarea").fill('<html><head><link rel="canonical" href="/"><meta property="og:title" content="never-export &lt;img&gt;"></head><body><img src="https://other.example/x"><script>throw Error("unexpected execution")</script><a href="#missing">link</a></body></html>');
+  await form.locator("input").check();
+  await click("Check source locally");
+  await page.waitForSelector("#evidence-c001 .Passed");
+  assert.match(await page.locator("#evidence-c023").textContent(),/1 unresolved/);
+  assert.match(await page.locator(".file-review pre").textContent(),/never-export <img>/);
+  await source.click();
+  await page.waitForFunction(()=>!document.querySelector(".file-review pre").textContent);
   const variants = await page.evaluate(()=>{
     const target=state.websiteUrl;
     const time=Date.now();
@@ -73,7 +84,7 @@ async function exercise(browser) {
     delete state.localEvidence["c011:browser:desktop"];
     return [stale.status,stale.stale,stale.alternatives.length,conflict.conflict,conflict.status,mismatch.measured];
   });
-  assert.deepEqual(variants,["warning",false,1,true,"warning",false]);
+  assert.deepEqual(variants,["warning",false,2,true,"warning",false]);
   assert.equal(network.length,count);
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("never-export")),false);
   for (const width of [390,768,1440]) {
@@ -88,6 +99,7 @@ async function exercise(browser) {
     releaseEvidence.update();
   });
   assert.match(await page.locator("#evidence-securitytxt").textContent(),/expiry reached/);
+  assert.equal(await page.locator("#evidence-securitytxt summary strong").textContent(),"Historical");
   await page.fill("#evidence-search","securitytxt");
   assert.equal(await page.locator("#evidence-list details").count(),1);
   await page.locator("#evidence-securitytxt summary").click();
@@ -100,6 +112,14 @@ async function exercise(browser) {
   await page.click("#create");
   await click("Evidence");
   await page.waitForSelector("#evidence-c091 .Passed");
+  const prior=await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total);
+  await click("Settings");
+  await page.getByText("Optional website features").click();
+  await page.selectOption("[name=exclude-localization]","yes");
+  await page.click("#create");
+  await click("Evidence");
+  assert.equal(await page.locator("#evidence-c020").count(),0);
+  assert.equal(await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total),prior-1);
   assert.deepEqual(errors,[]);
   console.log("Evidence forms, keyboard, three widths, no file upload, optional document states and checklist link passed");
 }

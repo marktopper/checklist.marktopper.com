@@ -6,11 +6,11 @@ const reviewCards = (() => {
   function summary(data,manual,results) {
     const build = (data.fields.version || "").trim();
     const eligible = results.filter(r=>r.item.severity!=="info" &&
-      r.status!=="not_applicable" && /^c\d{3}$/.test(r.item.id));
+      (r.stale || r.status!=="not_applicable") && /^c\d{3}$/.test(r.item.id));
     const measured = eligible.filter(r=>r.measured && build && !r.stale);
-    const confirmed = manual.filter(r=>data.checks[r.id] && build && data.fields["confirmed-"+r.id]===build);
+    const confirmed = manual.filter(r=>build && scopeChecks.isCurrent(data,r.id));
     const blockers = eligible.filter(r=>r.item.severity==="blocker" && (r.stale || r.status!=="pass"));
-    const open = eligible.filter(r=>["warning","fail"].includes(r.status));
+    const open = eligible.filter(r=>!r.stale && ["warning","fail"].includes(r.status));
     const reviewed = rows=>rows.length>0 && rows.every(r=>confirmed.includes(r));
     const milestones = [];
     if (reviewed(manual.filter(r=>r.s.i===4))) milestones.push("Accessibility reviewed");
@@ -32,7 +32,7 @@ const reviewCards = (() => {
   function clean(history) {
     if (!Array.isArray(history)) return [];
     return history.slice(-24).filter(r=>r && typeof r.build==="string" && r.build.length<=100 &&
-      typeof r.scope==="string" && r.scope.length<=2000 && /^\d{4}-\d\d-\d\d$/.test(r.date) &&
+      typeof r.scope==="string" && r.scope.length<=8192 && /^\d{4}-\d\d-\d\d$/.test(r.date) &&
       ["manual","manualTotal","evidenced","total","open","blockers"].every(k=>Number.isSafeInteger(r[k]) && r[k]>=0 && r[k]<=500) &&
       r.manual<=r.manualTotal && r.evidenced<=r.total && r.open<=r.total && r.blockers<=r.total)
       .map(r=>({build:r.build,scope:r.scope,date:r.date,manual:r.manual,manualTotal:r.manualTotal,
@@ -72,6 +72,7 @@ const reviewCards = (() => {
   function save() {
     const record=current();
     if(!record.build || !record.manual) return notify("Add a version and review at least one checklist row for this build.");
+    if (!clean([record]).length) return notify("Review scope is too large to save. Shorten the feature list and try again.");
     const history=clean(state.snapshots);
     const earlier=history.find(r=>r.build===record.build);
     if(earlier && !confirm("Update the saved review for this version? This replaces the earlier snapshot.")) return;

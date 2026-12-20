@@ -1191,7 +1191,8 @@ const rows = (data = state) =>
           ["owner", "version"].includes(observations[s.i + "-" + j][0])),
     })),
   );
-const count = (rs) => rs.filter((r) => state.checks[r.id]).length,
+const currentCheck = id => scopeChecks.isCurrent(state,id);
+const count = (rs) => rs.filter((r) => currentCheck(r.id)).length,
   bar = (n, total) =>
     `<div class="bar"><i style="width:${(100 * n) / (total || 1)}%"></i></div>`;
 function projectOptions() {
@@ -1287,6 +1288,7 @@ function setTarget(d, url) {
   )
     return false;
   ids.forEach((k) => delete d.checks[k]);
+  d.fields["scope-revision"] = uid();
   d.websiteUrl = url;
   d.websiteScan = d.websiteReport = d.websiteAttempt = null;
   return true;
@@ -1310,10 +1312,12 @@ function createRelease(e, edit) {
     )
   )
     return;
+  const priorScope = scopeChecks.scope(d);
   d.platforms = draft.platforms;
   for (let [k, v] of data)
     if (!["platform", "url"].includes(k)) d.fields[k] = v.trim();
   if (edit) {
+    if (priorScope !== scopeChecks.scope(d)) d.fields["scope-revision"] = uid();
     project.name = name;
     if (!d.websiteScan) runs.delete(project.id);
     persist(project, true);
@@ -1454,14 +1458,14 @@ function drawList() {
       .map((s) => {
         const g = visible.filter((r) => r.s.i === s.i);
         if (!g.length) return "";
-        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map((r) => `<div class="row ${selected === r.id ? "chosen" : ""}"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${state.checks[r.id] ? "checked" : ""} onchange="toggleCheck('${r.id}')"><button onclick="selected='${r.id}';drawList();if(innerWidth<=980)document.getElementById('detail').scrollIntoView()">${esc(r.id === "5-4" ? "Set up error monitoring" : r.text)}<small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${r.auto ? "Scan + review" : "Manual"}</small>⋯</button></div>`).join("")}</section>`;
+        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map((r) => `<div class="row ${selected === r.id ? "chosen" : ""}"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${currentCheck(r.id) ? "checked" : ""} onchange="toggleCheck('${r.id}')"><button onclick="selected='${r.id}';drawList();if(innerWidth<=980)document.getElementById('detail').scrollIntoView()">${esc(r.id === "5-4" ? "Set up error monitoring" : r.text)}<small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${r.auto ? "Scan + review" : "Manual"}</small>⋯</button></div>`).join("")}</section>`;
       })
       .join("") || "No checks match your filters.";
   const r = current,
     tool = checkModes[selected]?.resource;
   $("#detail").innerHTML = !r
     ? "Choose a check"
-    : `<h2>${r.id === "5-4" ? "Set up error monitoring" : r.s.title}</h2><small>${icon(r.auto ? "monitor" : "hand", 16)}${r.auto ? "Scan + review" : "Manual"}</small><p>${esc(r.text)}</p>
+    : `<h2>${r.id === "5-4" ? "Set up error monitoring" : r.s.title}</h2><small>${icon(r.auto ? "monitor" : "hand", 16)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${r.auto ? "Scan + review" : "Manual"}</small><p>${esc(r.text)}</p>
  ${evidence(r)
    .map(
      (c) =>
@@ -1469,13 +1473,18 @@ function drawList() {
    )
    .join("")}
  ${r.id === "5-4" ? "<h3>Steps</h3><ol><li>Connect your app to an error monitoring service.</li><li>Trigger a test error and verify the team receives an alert.</li></ol>" : ""}
- ${tool && !state.checks[selected] ? `<h3>Free guide</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${tool.label} ↗</a>` : ""}
- <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" oninput="state.fields['note-'+selected]=this.value;persist()">${esc(state.fields["note-" + selected])}</textarea><button class="primary" onclick="toggleCheck(selected)">${icon("check")}${state.checks[selected] ? "Reopen check" : "Confirm check"}</button>`;
+ ${tool && !currentCheck(selected) ? `<h3>Free guide</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${tool.label} ↗</a>` : ""}
+ <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" oninput="state.fields['note-'+selected]=this.value;persist()">${esc(state.fields["note-" + selected])}</textarea><button class="primary" onclick="toggleCheck(selected)">${icon("check")}${currentCheck(selected) ? "Reopen check" : "Confirm check"}</button>`;
 }
 function toggleCheck(id) {
-  state.checks[id] = !state.checks[id];
-  if (state.checks[id]) state.fields["confirmed-"+id] = state.fields.version || "";
-  else delete state.fields["confirmed-"+id];
+  state.checks[id] = !currentCheck(id);
+  if (state.checks[id]) {
+    state.fields["confirmed-"+id] = state.fields.version || "";
+    state.fields["scope-"+id] = scopeChecks.confirmationScope(state);
+  } else {
+    delete state.fields["confirmed-"+id];
+    delete state.fields["scope-"+id];
+  }
   selected = id;
   persist();
   drawList();

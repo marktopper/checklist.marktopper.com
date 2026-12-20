@@ -16,6 +16,15 @@ global.scopeChecks=require("../readiness/scope.js");
 assert.deepEqual(score(project,rows,[result]),score(project,rows,[result,{item:{id:"securitytxt",severity:"info"},status:"pass",measured:true}]));
 assert.equal(score(project,rows,[result]).manual,0);
 assert.equal(score(project,rows,[{...result,stale:true}]).evidenced,0);
+for(const status of ["fail","warning","not_applicable","pass"]) {
+  const historical=score(project,rows,[{...result,stale:true,status,item:{id:"c037",severity:"blocker"}}]);
+  assert.equal(historical.total,1);
+  assert.equal(historical.open,0);
+  assert.equal(historical.blockers,1);
+  assert.deepEqual(historical.issues,[]);
+}
+const longScope={...project,platforms:["website"],websiteUrl:"https://sample.example/"+"a".repeat(1620),fields:{features:"b".repeat(440),version:"1"}};
+assert.equal(cards.clean([score(longScope,rows,[result])]).length,1);
 const lab=[66,67,68,70,71].map(n=>({...result,item:{id:"c0"+n,severity:"review"},
   finding:{method:"lighthouse",profile:"desktop"}}));
 assert.ok(score(project,rows,lab).milestones.includes("Lab budgets met"));

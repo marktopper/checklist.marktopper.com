@@ -23,6 +23,7 @@ async function layout(config,html,options={}) {
     throw Error("Specify at most fifty simple element IDs per list.");
   }
   let intercepted=0;
+  const comparison={};
   try {
     const context=await browser.newContext({offline:true,serviceWorkers:"block",acceptDownloads:false});
     await context.route("**/*",route=>{intercepted++;return route.abort();});
@@ -73,9 +74,15 @@ async function layout(config,html,options={}) {
         add(44,facts.fits);
         for(const row of facts.items) {add(45,row.visible);add(46,row.visible?row.accessible:null);}
       }
-      if(options.screenshots) {
+      if(options.screenshots || options.baseline) {
         const image=await page.screenshot({fullPage:false,animations:"disabled",timeout:5000});
-        await fs.writeFile(path.join(options.screenshots,label+".png"),image,{flag:"wx",mode:0o600});
+        if(options.screenshots) await fs.writeFile(path.join(options.screenshots,label+".png"),image,{flag:"wx",mode:0o600});
+        if(options.baseline) {
+          const prior=path.join(options.baseline,label+".png");
+          const stat=await fs.lstat(prior);
+          if(!stat.isFile() || stat.size>16777216) throw Error("Use regular baseline images of up to 16 MiB each.");
+          comparison[label]=image.equals(await fs.readFile(prior))?"identical":"review";
+        }
       }
       if(label!=="phone") continue;
       const source=await page.evaluate(()=>{
@@ -131,15 +138,16 @@ async function layout(config,html,options={}) {
       }
     }
     const observations=Array.from(groups,([id,results])=>({id,source:"browser",results}));
-    const report=aggregate({...config,profile:"matrix",observations,time:Date.now(),axe:null,lighthouse:null});
-    return {report,intercepted};
+    const report=aggregate({...config,profile:"matrix",observations,time:Date.now(),trace:null,axe:null,lighthouse:null});
+    return {report,intercepted,comparison,browserVersion:browser.version()};
   } finally {await browser.close();}
 }
 if(require.main===module) (async()=>{
-  const [config,fixture,screenshots]=process.argv.slice(2);
+  const [config,fixture,screenshots,baseline]=process.argv.slice(2);
   if(!config || !fixture) throw Error("Provide an owner manifest and a static HTML fixture.");
   const [settings,body]=await Promise.all([fs.readFile(config,"utf8"),fs.readFile(fixture,"utf8")]);
-  const {report}=await layout(JSON.parse(settings),body,{screenshots});
+  const {report,comparison,browserVersion}=await layout(JSON.parse(settings),body,{screenshots,baseline});
+  process.stderr.write(JSON.stringify({chrome:browserVersion,comparison})+"\n");
   process.stdout.write(JSON.stringify(report,null,2)+"\n");
 })().catch(err=>{console.error(err.message);process.exitCode=1;});
 module.exports={layout};

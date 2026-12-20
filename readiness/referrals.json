@@ -8,7 +8,7 @@
       ],
       "trigger": "No stable public URL and user wants one",
       "action": "Explain custom domains and DNS",
-      "guide": null,
+      "guide": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name",
       "applicability": "No stable public URL and user wants one",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -38,7 +38,7 @@
       ],
       "trigger": "Release marked public and ready for discovery",
       "action": "Offer an optional listing preview",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Release marked public and ready for discovery",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -98,7 +98,7 @@
       ],
       "trigger": "User wants a testing policy",
       "action": "Explain optional policy and scope",
-      "guide": null,
+      "guide": "https://hackertxt.com/",
       "applicability": "User wants a testing policy",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -128,7 +128,7 @@
       ],
       "trigger": "Owner has existing security review evidence",
       "action": "Explain how to import a report",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Owner has existing security review evidence",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -253,7 +253,7 @@
       ],
       "trigger": "Missing or truncated share card",
       "action": "Show local preview and size recommendations",
-      "guide": null,
+      "guide": "https://ogp.me/",
       "applicability": "Missing or truncated share card",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -284,7 +284,7 @@
       ],
       "trigger": "Missing favicon or app icon variants",
       "action": "Show platform dimensions",
-      "guide": null,
+      "guide": "https://html.spec.whatwg.org/multipage/links.html#rel-icon",
       "applicability": "Missing favicon or app icon variants",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -317,7 +317,7 @@
       ],
       "trigger": "Broken navigation or stale launch URLs",
       "action": "List source and intended destination",
-      "guide": null,
+      "guide": "https://playwright.dev/docs/test-assertions",
       "applicability": "Broken navigation or stale launch URLs",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -347,7 +347,7 @@
       ],
       "trigger": "Heavy images",
       "action": "Explain resizing and modern formats",
-      "guide": null,
+      "guide": "https://web.dev/articles/vitals",
       "applicability": "Heavy images",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -477,7 +477,7 @@
       ],
       "trigger": "Visual regression",
       "action": "Review accepted baseline",
-      "guide": null,
+      "guide": "https://playwright.dev/docs/test-snapshots",
       "applicability": "Visual regression",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -508,7 +508,7 @@
       ],
       "trigger": "Missing translation coverage",
       "action": "Show missing locale keys",
-      "guide": null,
+      "guide": "https://playwright.dev/docs/test-assertions",
       "applicability": "Missing translation coverage",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -569,7 +569,7 @@
       ],
       "trigger": "Error logging unconfirmed",
       "action": "Ask for a synthetic event receipt",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Error logging unconfirmed",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -599,7 +599,7 @@
       ],
       "trigger": "No uptime evidence",
       "action": "Explain monitor ownership and cadence",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "No uptime evidence",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -629,7 +629,7 @@
       ],
       "trigger": "Status communication missing",
       "action": "Publish incident contact and status link",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Status communication missing",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -659,7 +659,7 @@
       ],
       "trigger": "Unconfirmed scheduled jobs",
       "action": "Show last successful run timestamp",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Unconfirmed scheduled jobs",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -719,7 +719,7 @@
       ],
       "trigger": "Analytics requested but unverified",
       "action": "Define minimal events and consent first",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Analytics requested but unverified",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -749,7 +749,7 @@
       ],
       "trigger": "Funnel instrumentation requested",
       "action": "Document event expectations",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Funnel instrumentation requested",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -779,7 +779,7 @@
       ],
       "trigger": "Email delivery unconfirmed",
       "action": "Use a sandbox and test recipient",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Email delivery unconfirmed",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -809,7 +809,7 @@
       ],
       "trigger": "Support contact missing",
       "action": "Provide a mail or help link",
-      "guide": null,
+      "guide": "https://html.spec.whatwg.org/",
       "applicability": "Support contact missing",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -839,7 +839,7 @@
       ],
       "trigger": "User feedback channel requested",
       "action": "Offer a feedback form",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "User feedback channel requested",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -900,7 +900,7 @@
       ],
       "trigger": "Rollout control missing",
       "action": "Document rollback and rollout gates",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Rollout control missing",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -931,7 +931,7 @@
       ],
       "trigger": "Consent behavior needs review",
       "action": "Document applicable rules with a qualified reviewer",
-      "guide": null,
+      "guide": "https://playwright.dev/docs/test-assertions",
       "applicability": "Consent behavior needs review",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -963,7 +963,7 @@
       ],
       "trigger": "Missing privacy information",
       "action": "Inventory actual processing before drafting",
-      "guide": null,
+      "guide": "https://html.spec.whatwg.org/",
       "applicability": "Missing privacy information",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1083,7 +1083,7 @@
       ],
       "trigger": "Changed files lack test evidence",
       "action": "Compare test reports with changed files",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Changed files lack test evidence",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1203,7 +1203,7 @@
       ],
       "trigger": "Owner report identifies a maintainer update",
       "action": "Link the package vendor’s release notes",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/reliable-product-launches/",
       "applicability": "Owner report identifies a maintainer update",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1293,7 +1293,7 @@
       ],
       "trigger": "Backup recovery untested",
       "action": "Show a restore drill template",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Backup recovery untested",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1355,7 +1355,7 @@
       ],
       "trigger": "Missing store screenshots",
       "action": "Show required device classes",
-      "guide": null,
+      "guide": "https://developer.apple.com/app-store/review/guidelines/",
       "applicability": "Missing store screenshots",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1492,7 +1492,7 @@
       ],
       "trigger": "Release checks completed",
       "action": "Offer a private badge preview",
-      "guide": null,
+      "guide": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Share_API",
       "applicability": "Release checks completed",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [
@@ -1522,7 +1522,7 @@
       ],
       "trigger": "Post-release changes detected",
       "action": "Show previous and current evidence",
-      "guide": null,
+      "guide": "https://sre.google/sre-book/monitoring-distributed-systems/",
       "applicability": "Post-release changes detected",
       "threshold": "Exact unresolved finding and explicit confirmation of this need",
       "exclusions": [

@@ -3,6 +3,13 @@ const scopeChecks = (() => {
     return /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) &&
       new Date(day).toISOString().slice(0,10) === day;
   }
+  function confirmationScope(data) {
+    return JSON.stringify([[...new Set(data.platforms)].sort(),data.fields["scope-revision"] || ""]);
+  }
+  function isCurrent(data,id) {
+    return !!data.checks[id] && data.fields["confirmed-"+id]===(data.fields.version || "") &&
+      data.fields["scope-"+id]===confirmationScope(data);
+  }
   function evaluate(data,required,today,previous) {
     const f=data.fields;
     const checks=[];
@@ -21,13 +28,13 @@ const scopeChecks = (() => {
     add(91,!data.platforms.length?"manual":missing.length?"warning":"pass",
       missing.length?"Record supported versions for "+missing.join(", ")+".":"Confirm that the listed support ranges cover real users.");
     const done=required.filter(id=>data.checks[id]);
-    const current=id=>values("version") && values("confirmed-"+id)===values("version");
+    const current=id=>values("version") && isCurrent(data,id);
     const evidenced=done.filter(id=>current(id) && values("note-"+id));
     const stale=done.filter(id=>!current(id));
     add(92,!required.length?"manual":evidenced.length===required.length?"pass":"warning",
       evidenced.length+" of "+required.length+" applicable rows have confirmation and a note for this build. Review note quality manually.");
     add(93,!done.length?"not_applicable":stale.length?"warning":"pass",
-      stale.length+" confirmations lack a matching build. Review these decisions again."+ (stale.length?" Rows "+stale.slice(0,12).join(", "):""));
+      stale.length+" confirmations lack a matching build or scope. Review these decisions again."+ (stale.length?" Rows "+stale.slice(0,12).join(", "):""));
     const waiver=values("exceptions"),review=values("waiver-date");
     add(94,!waiver?"not_applicable":!values("waiver-owner") || !validDate(review) || review<today ? "warning":"manual",
       !waiver?"No exception recorded.":"Check the owner, future review date and rationale for every exception with a reviewer.");
@@ -47,8 +54,9 @@ const scopeChecks = (() => {
         if (!url.search && !url.hash && !url.username && !url.password) site=url.origin+url.pathname;
       } catch {}
     }
-    return JSON.stringify([site,[...new Set(data.platforms)].sort(),[...new Set((data.fields.features || "").split(",").map(x=>x.trim()).filter(Boolean))].sort()]);
+    const exclusions=Object.keys(data.fields).filter(k=>k.startsWith("exclude-") && data.fields[k]==="yes").sort();
+    return JSON.stringify([site,[...new Set(data.platforms)].sort(),[...new Set((data.fields.features || "").split(",").map(x=>x.trim()).filter(Boolean))].sort(),...exclusions]);
   }
-  return {evaluate,scope};
+  return {evaluate,scope,isCurrent,confirmationScope};
 })();
 if (typeof module !== "undefined") module.exports = scopeChecks;

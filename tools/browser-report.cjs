@@ -2,6 +2,7 @@
 // This program never opens a target URL, launches a browser or executes project code.
 const fs=require("node:fs");
 const path=require("node:path");
+const {inspectTrace}=require("./observations.cjs");
 const {verify}=require("../readiness/browser-report.js");
 
 function readJson(file) {
@@ -13,7 +14,7 @@ function measuredAt(value) {
   if(!Number.isFinite(ms) || ms<=0 || ms>Date.now()) throw Error("Missing or invalid source timestamp.");
   return ms;
 }
-function aggregate(config,read) {
+function aggregate(config,read,details={}) {
   if(config.version!==1 || config.scopeConfirmed!==true || typeof config.build!=="string" || !config.build.trim() || config.build.length>100 || !config.target)
     throw Error("Confirm control, scope and the exact release in the owner manifest.");
   const {build,target,time}=config;
@@ -25,12 +26,21 @@ function aggregate(config,read) {
     const count=value=>entry.results.filter(v=>v===value).length;
     samples(entry.id,entry.source,count("fail"),count("unknown"),entry.results.length);
   }
+  if(config.trace) {
+    const trace=inspectTrace(read(config.trace),config);
+    Object.assign(details,trace.privateDetails);
+    for(const entry of trace.observations) {
+      const count=value=>entry.results.filter(v=>v===value).length;
+      rows.push({id:entry.id,source:entry.source,issues:count("fail"),unknown:count("unknown"),
+        samples:entry.results.length,profile:entry.profile,time:entry.time});
+    }
+  }
   if(config.axe) {
     const axe=read(config.axe);
     if(axe.url!==target || !["violations","incomplete","passes"].every(k=>Array.isArray(axe[k])))
       throw Error("Unexpected axe target or shape.");
     const rules={
-      50:/^(button-name|link-name|input-button-name|select-name|aria-command-name)$/,
+      50:/^(button-name|link-name|input-button-name|input-image-alt|select-name|aria-(?:command|input-field|meter|progressbar|toggle-field|tooltip|treeitem)-name|summary-name)$/,
       51:/^(label|label-title-only|form-field-multiple-labels)$/,
       52:/^color-contrast$/,
       53:/^(heading-order|page-has-heading-one|empty-heading)$/,
@@ -51,6 +61,11 @@ function aggregate(config,read) {
     if(!Array.isArray(config.lighthouse) || config.lighthouse.length>25) throw Error("Select at most 25 reports.");
     const reports=config.lighthouse.map(read);
     const profile=reports[0].configSettings?.formFactor;
+    details.lab=reports.map(r=>({
+      profile,
+      longTasks:r.audits?.["long-tasks"]?.details?.items?.map(t=>({start:t.startTime,duration:t.duration})),
+      shifts:r.audits?.["layout-shifts"]?.details?.items?.map(t=>({score:t.score,element:t.node?.selector})),
+    }));
     const runSettings=r=>JSON.stringify([r.lighthouseVersion,r.configSettings?.formFactor,
       r.configSettings?.throttlingMethod,r.configSettings?.throttling,r.configSettings?.screenEmulation]);
     if (reports.some(r=>r.runtimeError || r.requestedUrl!==target || r.finalDisplayedUrl!==target ||
@@ -75,7 +90,9 @@ function aggregate(config,read) {
 if(require.main===module) {
   const file=path.resolve(process.argv[2]||"browser-manifest.json");
   const config=readJson(file);
-  const doc=aggregate(config,name=>readJson(path.resolve(path.dirname(file),name)));
+  const details={};
+  const doc=aggregate(config,name=>readJson(path.resolve(path.dirname(file),name)),details);
+  if(process.argv[3]) fs.writeFileSync(process.argv[3],JSON.stringify(details,null,2),{flag:"wx",mode:0o600});
   process.stdout.write(JSON.stringify(doc,null,2)+"\n");
 }
 module.exports={aggregate};

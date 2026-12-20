@@ -26,6 +26,9 @@ const path=require("node:path");
     assert.equal(intercepted,0);
     assert.equal((await fs.readdir(dir)).length,6);
     assert.ok(!JSON.stringify(report).includes("never.example"));
+    const comparison=await layout(config,source.replace("Test","Changed"),{baseline:dir});
+    assert.equal(comparison.comparison.desktop,"review");
+    assert.equal(Object.keys(comparison.comparison).length,6);
     console.log("Six local viewport captures and isolated layout checks passed.");
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 })().catch(err=>{console.error(err);process.exitCode=1;});
