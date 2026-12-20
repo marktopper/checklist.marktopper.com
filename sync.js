@@ -65,7 +65,7 @@ const cloud = (() => {
         <div class="sync-state ${failed ? "sync-error" : ""}" role="status">${esc(message)}</div>
         ${action("Manage sync", "open()")}`
       : `<div class="profile"><b aria-hidden="true">G</b>Guest</div>
-        <div class="storage-warning" role="note">${icon("triangle-alert", 16)}<span>Projects and settings are saved only in this browser. Clearing site data removes them.</span></div>
+        <div class="storage-warning" role="note">${icon("triangle-alert", 16)}<span>Saved in this browser only. Clearing site data deletes projects and settings.</span></div>
         ${action("Sign in &amp; sync", "open()", "primary")}`;
   }
 

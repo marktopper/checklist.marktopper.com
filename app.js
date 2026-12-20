@@ -928,6 +928,7 @@ let projects = [], project, state = blankState(), page = 4,
   category = "",
   query = "",
   selected = "",
+  expandedCheck = "",
   filter = "All",
   closed = new Set(),
   draft,
@@ -1189,7 +1190,7 @@ function go(n) {
   page = !project || n === 4 ? 4 : state.platforms.length ? n : 3;
   tab = 0;
   mode = filter = "All";
-  category = query = selected = "";
+  category = query = selected = expandedCheck = "";
   closed.clear();
   draft = n === 4 ? blankState() : structuredClone(state);
   render();
@@ -1223,11 +1224,28 @@ function projectOptions() {
   return `${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="+">＋ New release</option>`;
 }
 function renderShell() {
+  const available = project && state.platforms.length;
+  const destination = (i, label, symbol, style = "") =>
+    `<button class="${style} ${page === i ? "active" : ""}" ${page === i ? 'aria-current="page"' : ""} onclick="go(${i})" ${available || i === 4 ? "" : "disabled"}>${icon(symbol)}${label}</button>`;
+  const review = destination(6, "Review card", "tag");
+  const help = `<button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
+  document.body.classList.toggle("creating", page === 4);
   $("aside").innerHTML =
-    `<div class="brand"><b>✓✓</b>Checklist</div><div class="picker">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div><nav>${pages.map((t, i) => `<button class="${i === page ? "active" : ""}" onclick="go(${i})" ${!project || !state.platforms.length ? "disabled" : ""}>${icon(["house", "square-check-big", "radio", "settings"][i])}${t}</button>`).join("")}<button class="${page === 5 ? "active" : ""}" onclick="go(5)" ${!project || !state.platforms.length ? "disabled" : ""}>${icon("layers")}Evidence</button><button class="${page === 6 ? "active" : ""}" onclick="go(6)" ${!project || !state.platforms.length ? "disabled" : ""}>${icon("tag")}Review card</button><button onclick="go(4)">${icon("plus")}New release</button></nav><div id="account"></div>`;
+    `<div class="brand"><b aria-hidden="true">✓✓</b>Checklist</div>
+    <div class="picker ${projects.length ? "" : "empty"}">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div>
+    <div class="phone-action">${page === 4 ? help : `<button aria-label="New release" onclick="go(4)">${icon("plus")}</button>`}</div>
+    <nav aria-label="Release">
+      ${pages.map((t, i) => destination(i,t,["house", "square-check-big", "radio", "settings"][i])).join("")}
+      ${destination(5,"Evidence","layers")}
+      ${destination(6,"Review card","tag","rail-action")}
+      ${destination(4,"New release","plus","rail-action")}
+    </nav><div id="account"></div>`;
   cloud.sidebar();
   $("header").innerHTML =
-    `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div><button onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button><button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
+    `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div>
+    <span class="phone-action">${review}</span>
+    <span class="phone-version">${page === 4 ? "" : esc(state.fields.version || "Draft")}</span>
+    <button class="save-state" onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button>${help}`;
   statusBar();
 }
 function render() {
@@ -1244,12 +1262,12 @@ function setup(edit) {
   if (edit) settingsSnapshot = generalValues();
   const d = edit ? state : blankState();
   draft = structuredClone(d);
-  return `<form onsubmit="createRelease(event,${edit})">${edit ? "" : "<h1>New release</h1>"}<h2>What are you releasing?</h2><div class="tiles">${Object.entries(
+  return `<form class="release-form" onsubmit="createRelease(event,${edit})">${edit ? "" : "<h1>New release</h1>"}<h2>What are you releasing?</h2><p class="platform-help">Select one or more platforms.</p><div class="tiles">${Object.entries(
     types,
   )
     .map(
       ([k, t], i) =>
-        `<label><input type="checkbox" name="platform" value="${k}" onchange="syncTypes()" ${d.platforms.includes(k) ? "checked" : ""}><span>${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
+        `<label><input type="checkbox" name="platform" value="${k}" onchange="syncTypes()" ${d.platforms.includes(k) ? "checked" : ""}><span aria-hidden="true">${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
     )
     .join("")}</div>
  <div class="split"><section><h2>Release details</h2>${[
@@ -1364,9 +1382,10 @@ function createRelease(e, edit) {
 function openGroup(i, id = "") {
   go(1);
   category = String(i);
-  selected = id;
+  selected = expandedCheck = id;
   $("#category").value = category;
   drawList();
+  if (id && stackedChecks.matches) revealCheck();
 }
 const attention = (c) =>
   ["warning", "fail", "needs_attention"].includes(c.status);
@@ -1446,7 +1465,7 @@ function overview() {
  ${web() && state.fields["target-redacted"]==="yes"?"<p class='warn'>Private URL components were removed. Review the public address in Settings and reconfirm website decisions.</p>":""}
  ${web() && state.websiteAttempt && !state.websiteScan ? '<p class="warn">Last attempt incomplete. Earlier results may be stale. <button onclick="go(2)">Review attempt</button></p>' : ""}
  <div class="evidence-link"><div>${icon("layers")}<b>Release evidence</b><small>Check release details and review local reports.</small></div><button onclick="go(5)">View evidence →</button></div>
- <div class="split"><section><h2>Categories</h2>${groups()
+ <div class="split overview-sections"><section><h2>Categories</h2>${groups()
    .map((s) => {
      const g = rs.filter((r) => r.s.i === s.i);
      return `<button class="group" onclick="openGroup(${s.i})">${icon(symbols[s.i])}<b>${esc(s.title)}</b>${bar(count(g), g.length)}<span>${count(g)}/${g.length}</span>${icon("chevron-right", 17)}</button>`;
@@ -1470,6 +1489,42 @@ function overview() {
 function list() {
   return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" oninput="query=this.value;drawList()"><select aria-label="Category" id="category" onchange="category=this.value;drawList()"></select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" onclick="mode=mode===this.dataset.mode?'All':this.dataset.mode;drawList()">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
 }
+const stackedChecks = matchMedia("(max-width: 980px)");
+stackedChecks.addEventListener("change", () => {
+  if (page !== 1) return;
+  const editor = $("#detail textarea");
+  const editing = editor && editor === document.activeElement;
+  if (editing) expandedCheck = selected;
+  drawList();
+  if (editing && $("#detail textarea")) {
+    $("#detail textarea").focus();
+    $("#detail textarea").setSelectionRange(editor.selectionStart, editor.selectionEnd);
+  }
+});
+function revealCheck() {
+  const button = $(".row.chosen button");
+  button?.focus({preventScroll:true});
+  button?.scrollIntoView({block:"start"});
+}
+function selectCheck(id) {
+  expandedCheck = stackedChecks.matches && expandedCheck === id ? "" : id;
+  selected = id;
+  drawList();
+  if (stackedChecks.matches && expandedCheck) revealCheck();
+  else $(`[data-check="${id}"]`)?.focus({preventScroll:true});
+}
+function checkRow(r) {
+  const stacked = stackedChecks.matches;
+  const active = (stacked ? expandedCheck : selected) === r.id;
+  const label = r.id === "5-4" ? "Set up error monitoring" : r.text;
+  const modeLabel = r.auto ? "Scan + review" : "Manual";
+  return `<div class="row ${active ? "chosen" : ""}">
+    <label class="confirm-target"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${currentCheck(r.id) ? "checked" : ""} onchange="toggleCheck('${r.id}')"></label>
+    <button data-check="${r.id}" ${stacked ? `aria-expanded="${active}"` : ""} onclick="selectCheck('${r.id}')">
+      <span>${esc(label)}</span><small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${modeLabel}</small>
+      ${stacked ? icon(active ? "chevron-down" : "chevron-right",18) : "⋯"}
+    </button></div>`;
+}
 function drawList() {
   const available = groups();
   if (!available.some(s => String(s.i) === category)) category = "";
@@ -1491,19 +1546,25 @@ function drawList() {
     .forEach((b) => b.classList.toggle("active", mode === b.dataset.mode));
   let current = visible.find((r) => r.id === selected) || visible[0];
   selected = current?.id;
+  // Keep the editor outside the list while replacing the rows.
+  const detail = $("#detail");
+  if (detail.closest("#items")) $(".work").append(detail);
+  if (!current || selected !== expandedCheck || closed.has(current.s.i)) expandedCheck = "";
   $("#items").innerHTML =
     groups()
       .map((s) => {
         const g = visible.filter((r) => r.s.i === s.i);
         if (!g.length) return "";
-        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map((r) => `<div class="row ${selected === r.id ? "chosen" : ""}"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${currentCheck(r.id) ? "checked" : ""} onchange="toggleCheck('${r.id}')"><button onclick="selected='${r.id}';drawList();if(innerWidth<=980)document.getElementById('detail').scrollIntoView()">${esc(r.id === "5-4" ? "Set up error monitoring" : r.text)}<small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${r.auto ? "Scan + review" : "Manual"}</small>⋯</button></div>`).join("")}</section>`;
+        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map(checkRow).join("")}</section>`;
       })
       .join("") || "No checks match your filters.";
+  detail.hidden = stackedChecks.matches && !expandedCheck;
+  if (stackedChecks.matches && expandedCheck) $(".row.chosen").after(detail);
   const r = current,
     tool = checkModes[selected]?.resource;
   $("#detail").innerHTML = !r
     ? "Choose a check"
-    : `<h2>${r.id === "5-4" ? "Set up error monitoring" : r.s.title}</h2><small>${icon(r.auto ? "monitor" : "hand", 16)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${r.auto ? "Scan + review" : "Manual"}</small><p>${esc(r.text)}</p>
+    : `<h2>${r.id === "5-4" ? "Set up error monitoring" : r.s.title}</h2><small>${icon(r.auto ? "monitor" : "hand", 16)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${r.auto ? "Scan + review" : "Manual"}</small><p class="${r.id === "5-4" ? "" : "repeated-label"}">${esc(r.text)}</p>
  ${evidence(r)
    .map(
      (c) =>
@@ -1523,9 +1584,12 @@ function toggleCheck(id) {
     delete state.fields["confirmed-"+id];
     delete state.fields["scope-"+id];
   }
+  const fromEditor = $("#detail").contains(document.activeElement);
   selected = id;
   persist();
   drawList();
+  if (fromEditor) $("#detail button")?.focus({preventScroll:true});
+  else $(`[data-check="${id}"]`)?.closest(".row").querySelector("input").focus({preventScroll:true});
 }
 
 function settings() {
