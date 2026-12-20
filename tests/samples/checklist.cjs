@@ -8,7 +8,7 @@ const {origin}=require("./notebook.cjs");
 const {nativeReport}=require("../../tools/native-report.cjs");
 const owner=require("../../readiness/owner.js");
 
-async function workspace(browser,platforms) {
+async function workspace(browser,platforms,{windowsOnly=false}={}) {
   const local="http://127.0.0.1:8000";
   const page=await browser.newPage({serviceWorkers:"block"});
   page.setDefaultTimeout(7500);
@@ -32,6 +32,13 @@ async function workspace(browser,platforms) {
   await page.fill("[name=version]","1.1");
   if(platforms.includes("Website"))await page.fill("[name=url]",origin);
   await page.click("#create");
+  if(windowsOnly) {
+    await click("Settings");
+    await page.getByText("Device and desktop systems",{exact:true}).click();
+    for(const system of ["macos","linux"])
+      await page.selectOption("[name=exclude-desktop-"+system+"]","yes");
+    await page.click("#create");
+  }
   await click("Evidence");
   await page.getByText("Import CI, build and monitoring evidence").click();
   const waiting=page.waitForEvent("download");
@@ -126,10 +133,25 @@ async function apple(browser) {
   for(const id of ["c207","c215"])await check(id,"Manual",/macos physical/);
   await finish();
 }
+async function windows(browser,path) {
+  const {verify}=require("./windows/check.cjs");
+  const runs=JSON.parse(await fs.readFile(path,"utf8"));
+  const {template,submit,check,finish}=await workspace(browser,["Desktop"],{windowsOnly:true});
+  assert.deepEqual(template.observations.filter(r=>r.id==="c209").map(r=>r.system),["windows"]);
+  for(const [index,doc] of verify(template,runs).entries()) {
+    await submit(doc);
+    for(const id of ["c207","c208","c212"])await check(id,"Passed",/windows vm/);
+    await check("c209",index?"Passed":"Failed",/windows vm/);
+    await check("c204","Manual");
+  }
+  await finish();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
-    await website(browser);
+    if(process.argv[2]==="--windows")await windows(browser,process.argv[3]);
+    else await website(browser);
     if(process.argv.includes("--apple"))await apple(browser);
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
