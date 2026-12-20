@@ -64,6 +64,19 @@ const origin="http://127.0.0.1:8000";
     records[0].values.testsCommit.actual="OTHER";
     await submit(make(records));
     assert.equal(await status(),"Needs review");
+    const rotation=doc.observations.filter(r=>r.id==="c196");
+    assert.equal(rotation.length,2);
+    for(const entry of rotation) {
+      entry.time=Date.now();
+      entry.environment="emulated";
+      entry.values={rotated:true,formBeforeAfter:{actual:"PRIVATE",expected:"PRIVATE"},scrollDeltaPx:{actual:0,expected:2}};
+    }
+    const tabletStatus=()=>page.locator("#evidence-c196 summary strong").textContent();
+    await submit(make(rotation));
+    assert.equal(await tabletStatus(),"Manual");
+    await submit(make(rotation.map(r=>({...r,environment:"physical",time:Date.now()}))));
+    assert.equal(await tabletStatus(),"Passed");
+    assert.ok((await page.locator("#evidence-c196").textContent()).includes("emulated"));
     await submit({...make(records),scope:"0".repeat(64)});
     await page.getByText(/Check the owner summary version/).waitFor();
     assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes("PRIVATE")));

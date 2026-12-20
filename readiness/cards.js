@@ -5,7 +5,7 @@ const reviewCards = (() => {
   const xml = input => String(input).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
   // Field populations, windows and device segments can change between builds.
   // Never infer a regression or fix from an aggregate field ID.
-  const comparableId=id=>!["c162","c163","c164"].includes(id);
+  const comparableId=id=>!["c162","c163","c164"].includes(id) && !/^c(?:18\d|19\d|20\d|21\d|22[0-8])$/.test(id);
   function summary(data,manual,results) {
     const build = (data.fields.version || "").trim();
     const eligible = results.filter(r=>r.item.severity!=="info" &&
@@ -103,7 +103,7 @@ const reviewCards = (() => {
       ' manually confirmed · '+m.blockers+' unresolved blockers</p><p>'+changes+'</p>'+
       '<p class="milestones">'+badges.map(b=>'<span>'+esc(b)+'</span>').join(" ")+'</p>'+
       '<button onclick="reviewCards.save()">Save review snapshot</button><details><summary>How progress works</summary>'+
-      '<p>Evidence counts current measurements, including failures. Blockers include unverified critical rows. The attention count overlaps blockers. Field metrics are excluded from fix and regression lists because populations and windows can differ. Optional policy files never earn points. Web and file observations expire after 24 hours or a build change. Review imported evidence again.</p>'+
+      '<p>Evidence counts current measurements, including failures. Blockers include unverified critical rows. The attention count overlaps blockers. Field and native metrics are excluded from fix and regression lists because device populations and windows can differ. Optional policy files never earn points. Web and file observations expire after 24 hours or a build change. Review imported evidence again.</p>'+
       '<p>Confirm every row in a platform or accessibility section on this build to earn its milestone. Lab budgets require five current passing observations for loading, layout, blocking, transfer and requests. Saving reviews for one and three distinct versions earns personal milestones. Recording the same version again replaces its snapshot. The last 24 snapshots stay local.</p></details></section>';
   }
   function view() {

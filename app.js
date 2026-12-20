@@ -1330,6 +1330,9 @@ function createRelease(e, edit) {
     name = data.get("product").trim();
   if (!draft.platforms.length || !name)
     return notify("Select a release type and enter a product name.");
+  if(edit && ["desktop","tablet"].some(profile=>draft.platforms.includes(profile) &&
+      ownerReports.systems[profile].every(system=>data.get("exclude-"+profile+"-"+system)==="yes")))
+    return notify("Include at least one system for each selected desktop or tablet platform.");
   const d = edit ? state : draft;
   if (
     !setTarget(

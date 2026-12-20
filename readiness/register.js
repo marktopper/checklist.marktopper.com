@@ -39,6 +39,8 @@ const readinessRegister = ((rows) => {
     php: "https://phpunit.de/", js: "https://vitest.dev/",
     agents: "https://agents.md/", skills: "https://agentskills.io/",
     backports: "https://www.debian.org/security/", c103: "https://cyclonedx.org/",
+    c204:"https://learn.microsoft.com/windows/win32/seccrypto/using-signtool-to-verify-a-file-signature",
+    c206:"https://www.debian.org/doc/debian-policy/",
     c205: "https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution",
   };
   const ranges = [
@@ -58,7 +60,7 @@ const readinessRegister = ((rows) => {
     49:"Dark theme",57:"Dialogs",60:"Data tables",61:"Video",112:"Accounts",
     113:"Accounts",114:"Accounts",115:"Accounts",122:"Payments",123:"Subscriptions",124:"Notifications",
     125:"Deep links",126:"Accounts",177:"Deep links",139:"Consent",161:"Analytics",185:"Notifications",
-    197:"Foldable",202:"Stylus",213:"File associations",214:"Protocol handlers",
+    197:"Foldable",202:"Stylus",203:"Drag and drop",210:"Automatic updates",211:"Automatic updates",213:"File associations",214:"Protocol handlers",
     224:"Purchases",233:"Feature flags",agents:"AI assistance",skills:"AI assistance",
   };
   const fixes = {
@@ -195,11 +197,11 @@ const readinessRegister = ((rows) => {
         report ? "Owner summary import. Collection and platform verification pending." : scope || file ? "Local summaries only. Manual verification still required." : "Evidence adapter pending",
       test: extra ? methods.length?"Local fixture. No user publication.":"Manual. Mapping checked only." : isPublic ? "Local response observed. Full criterion not yet verified." : scope || file ? "Offline fixtures passed" : report ? "Importer fixture only. No live measurement claim." : "Not run",
     };
-    if (phase==="Next") {
-      const rule=contracts.next[id];
+    if (phase!=="First") {
+      const rule=contracts.next[id] || contracts.later[id];
       if(!rule) throw Error("No owner contract for "+id);
       Object.assign(result,{
-        method:"Owner-run "+input.toLowerCase(),fixture:"tests/owner.cjs",delivery:"partial",
+        method:input+" · local report",fixture:phase==="Next"?"tests/owner.cjs":"tests/native.cjs",delivery:"partial",
         authority:"Owner-controlled release reports only",
         remediation:rule.fix+" Recheck the same profile and import an updated summary.",
         reason:"Offline report comparison. No hosted provider access or independent verification.",

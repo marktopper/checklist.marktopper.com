@@ -1,7 +1,7 @@
 // A private, browser-only set of evidence summaries per project. File contents
 // and intermediate document values are discarded as soon as evaluation ends.
 const releaseEvidence = (() => {
-  const phase = readinessRegister.items.filter(c=>c.phase!=="Later");
+  const phase = readinessRegister.items;
   const byKey = new Map(phase.map(c=>[c.id,c]));
   const binding=()=>JSON.stringify([project.id,state.fields.version,state.websiteUrl,scopeChecks.confirmationScope(state),scopeChecks.scope(state)]);
   let renderedFor;
@@ -23,7 +23,13 @@ const releaseEvidence = (() => {
   const excludedKey=feature=>"exclude-"+feature.toLowerCase().replaceAll(" ","-");
   function exclusions(){
     const features=[...new Set(phase.filter(c=>c.feature!=="Core").map(c=>c.feature))].sort();
-    return '<details><summary>Optional features</summary><p>Exclude only features your release does not offer. Enable AI guidance checks separately. This changes evidence totals. Scope changes require manual reconfirmation.</p>'+
+    const choices=["desktop","tablet"].flatMap(profile=>ownerReports.systems[profile].map(system=>{
+      const key="exclude-"+profile+"-"+system;
+      return '<label class="field">'+esc(profile+" · "+system)+'<select name="'+key+'"><option value="">Include in review</option>'+
+        '<option value="yes" '+(state.fields[key]==="yes"?"selected":"")+'>Not applicable</option></select></label>';
+    })).join("");
+    return '<details><summary>Device and desktop systems</summary><p>Choose systems for desktop and tablet releases. Keep at least one per selected platform. Emulation needs physical confirmation.</p>'+choices+'</details>'+
+      '<details><summary>Optional features</summary><p>Exclude only features your release does not offer. Enable AI guidance checks separately. This changes evidence totals. Scope changes require manual reconfirmation.</p>'+
       '<label class="field">AI-assisted project<select name="ai-review"><option value="">Off</option><option value="yes" '+(state.fields["ai-review"]==="yes"?"selected":"")+'>Include guidance review</option></select></label>'+
       features.filter(f=>f!=="AI assistance").map(feature=>{
         const key=excludedKey(feature);
@@ -47,8 +53,7 @@ const releaseEvidence = (() => {
       const profile=["desktop","mobile","tablet","matrix","unspecified","ios","android","website"].includes(row.profile)?row.profile:null;
       const method=["browser","axe","lighthouse","journey","manifest","owner"].includes(row.method)?row.method:null;
       const segment=typeof row.segment==="string"?row.segment:"";
-      if(segment && (method!=="owner" || !["c162","c163","c164"].includes(row.key) ||
-          ownerReports.segmentOf(...segment.split(" "))!==segment)) continue;
+      if(method==="owner"?!ownerReports.segmentValid(row.key,profile,segment):!!segment) continue;
       const key=method && profile ? [row.key,method,profile,segment].filter(Boolean).join(":") : row.key;
       if (key!==id || !Object.hasOwn(labels,row.status) ||
         typeof row.details!=="string" || row.details.length>1000 ||
@@ -64,7 +69,7 @@ const releaseEvidence = (() => {
     return output;
   }
   function eligible() {
-    return phase.filter(c=>state.platforms.some(p=>ownerReports.supports(c,p)) &&
+    return phase.filter(c=>ownerReports.required(c,state.platforms,state.fields).length &&
       (c.feature==="AI assistance"?state.fields["ai-review"]==="yes":
         c.feature==="Core" || state.fields[excludedKey(c.feature)]!=="yes"));
   }
@@ -90,6 +95,12 @@ const releaseEvidence = (() => {
         const details=expired?"Contact document expiry reached or unknown. Select a current copy.":record.details;
         choices.push({...record,stale,details});
       }
+      // Retain simulator observations, but do not let an emulated pass hide
+      // physical results, or a stale simulator failure stop a corrected run.
+      for(const row of choices.filter(c=>!c.stale && c.segment?.endsWith(" emulated"))) {
+        if(choices.some(other=>!other.stale && other.profile===row.profile && other.time>=row.time &&
+           other.segment===row.segment.replace(" emulated"," physical"))) row.stale=true;
+      }
       const ranking=["fail","warning","unavailable","manual","not_detected","skipped","pass","not_applicable"];
       choices.sort((a,b)=>Number(!!a.stale)-Number(!!b.stale) ||
         ranking.indexOf(a.status)-ranking.indexOf(b.status));
@@ -97,8 +108,10 @@ const releaseEvidence = (() => {
       const stale=!!finding?.stale;
       const current=choices.filter(r=>!r.stale);
       const conflict=current.some(r=>r.status==="pass") && current.some(r=>["fail","warning"].includes(r.status));
-      const remaining=item.phase==="First"?[]:state.platforms.filter(profile=>ownerReports.supports(item,profile) &&
-        !current.some(row=>row.method==="owner" && row.profile===profile));
+      const remaining=item.phase==="First"?[]:ownerReports.required(item,state.platforms,state.fields)
+        .filter(({profile,system})=>!current.some(row=>row.method==="owner" && row.profile===profile &&
+          (!system || row.segment.startsWith(system+" ") && !row.segment.endsWith(" emulated"))))
+        .map(({profile,system})=>[profile,system].filter(Boolean).join(" "));
       const incomplete=remaining.length>0;
       const status=incomplete && finding?.status==="pass" && !stale?"manual":stale?"historical":conflict?"warning":finding?.status || "manual";
       return {item,finding,status,stale,conflict,remaining,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,

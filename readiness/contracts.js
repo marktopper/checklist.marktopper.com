@@ -147,6 +147,55 @@ agents instructionsPresent setupDocumented verificationDocumented contributionDo
 skills instructionsPresent procedureDocumented verificationDocumented referencesValid freshnessReviewed|Review the selected local workflow instructions and correct obsolete steps.
 updates publisher:eq distribution:eq release:eq package:eq fixedBuild:eq publisherConfirmed applied|Check the publisher notice, platform and installed maintenance build. Treat an unconfirmed fix as unknown.
 backports publisher:eq distribution:eq release:eq package:eq fixedBuild:eq backportReviewed publisherConfirmed applied|Check vendor build metadata and backport status. Leave uncertain matches for the distribution maintainer.`);
-  return {next,parse};
+  const later=parse(`180 coldLaunchMs:p95 warmLaunchMs:p95 comparableDevice|Separate cold and warm starts and reduce initialization on the reference hardware.
+181 backgrounded resumed taskAfterResume:eq|Save the task before backgrounding and restore it during resume.
+182 terminatedByOS relaunched recoveredState:set|Persist documented fields before process loss and restore them during startup.
+183 permissionDenied fallbackReached:eq taskUsable|Provide a supported fallback after permission denial.
+184 previouslyGranted revoked fallbackReached:eq taskUsable|Recheck permissions on resume and offer the restricted workflow.
+185 sandbox notificationDelivered destination:eq|Map the approved test notification to the intended destination.
+186 keyboardVisible fieldVisible submitReachable|Adjust scroll insets and keep the active input and submit action reachable.
+187 testedInsets:contains obscuredControls=0|Apply safe area insets and check cutouts, gesture regions and system bars.
+188 textScales:contains clippedLabels=0 readable|Support dynamic text sizes and reflow controls. Check legibility manually.
+189 lowSpaceSimulated recoverableMessage retryUsable|Handle insufficient space without losing work and provide a recovery action.
+190 comparableDevice energyMwh:max durationSeconds:positive|Reduce background work and compare energy on the same hardware and duration.
+191 repetitions:positive peakMemoryBytes:max|Inspect memory growth between iterations and release unused resources.
+192 journey:eq sampledFrames:positive slowFramesPct:maxPct droppedFramesPct:maxPct|Profile the slowest frames on the agreed journey and reduce work per frame.
+193 nativeAuditRan inspectedControls:positive unnamedControls=0|Add meaningful native accessibility labels and verify with assistive technology.
+194 minimumWindowDp:eqCount visibleActions:contains overflowCount=0|Reflow the primary journey at the minimum supported window size.
+195 resized selectionBeforeAfter:eq enteredTextBeforeAfter:eq|Preserve selection and draft state when the window changes size.
+196 rotated formBeforeAfter:eq scrollDeltaPx:max|Restore draft fields and the scroll anchor after rotation.
+197 folded unfolded hingeOverlaps=0 actionsReachable|Move content around the hinge and test both postures.
+198 layouts:contains detailId:eq|Keep selection stable when changing between single and multiple panes.
+199 twoWindows firstNavigation:eq secondNavigation:eq independent|Scope navigation state to the active window.
+200 shortcuts:contains keyboardTargets:contains focusOrderCorrect|Restore supported keyboard shortcuts and verify traversal order.
+201 hover click contextActions:contains|Support pointer and context interactions and provide equivalent touch actions.
+202 inputFixtures:contains selectionOrDrawing:eq|Check the expected stylus gesture result using the reference fixture.
+203 droppedItems:set destination:eq|Accept supported item types and confirm transfer to the selected destination.
+204 installerVerified executableVerified installerPublisher:eq executablePublisher:eq signedBuild:candidate|Sign the installer and executable with the approved identity and verify both artifacts.
+205 distributionMethod:eq notarizationStatus:eq stapleStatus:eq assessmentAccepted signedBuild:candidate|Use the distribution-specific signing process and retain notarization and stapling results.
+206 distributionVersions:contains requiredMetadata:contains unresolvedDependencies=0 packagedBuild:candidate|Complete package metadata and ensure declared dependencies resolve on the supported image.
+207 installedArchitectures:contains launchedArchitectures:contains|Provide tested packages for each supported processor family.
+208 cleanMachine installed firstScreen:eq installedBuild:candidate|Include prerequisites and rehearse a clean install in an isolated machine.
+209 previousBuild:eq upgraded preferences:set installedBuild:candidate|Preserve preferences during migration from the supported prior build.
+210 testChannel offeredBuild:candidate installedBuild:candidate relaunched|Align the approved test channel with the intended signed update and verify relaunch.
+211 interrupted recovered runnableBuild:eq|Preserve a runnable version during interruption and resume the approved update.
+212 removedApplication retentionChoice:eq retainedFiles:exactList|Implement the documented uninstall choice and inspect remaining synthetic files.
+213 registeredTypes:contains openedTypes:contains application:eq|Register supported extensions and verify handler selection in a disposable profile.
+214 registeredSchemes:contains destinations:set|Map declared schemes to the correct in-app destination using synthetic links.
+215 reopened offscreenWindows=0 restoredWindows:positive|Clamp restored window positions to the available display area.
+216 scaleFactors:contains clippedControls=0 menusUsable|Use scale-aware layout and inspect menus at each supported scale.
+217 displayRemoved windowsReachable:positive unreachableWindows=0|Move offscreen windows onto a remaining display.
+218 suspended resumed openWork:eq|Save active work before suspend and restore it after waking.
+219 previouslyConfigured disconnected offlineScreen:eq|Use local startup state and provide a supported offline mode.
+220 submissionBuild:candidate reviewState:eq|Confirm the current candidate in the store dashboard and resolve outstanding review steps.
+221 submissionBuild:candidate screenshotSlots:contains|Fill each required device and locale combination with a current approved screenshot.
+222 submissionBuild:candidate listingFields:contains descriptionsComplete supportLinksReviewed ageRatingReviewed|Complete each required localized field and obtain review of ratings and support links.
+223 submissionBuild:candidate storefronts:set|Match the selected storefronts to the approved launch regions.
+224 submissionBuild:candidate purchaseIds:set availableProducts:exactList|Reconcile product identifiers and availability with the approved catalogue.
+225 submissionBuild:candidate feedbackReviewed unassignedBlockingItems=0|Assign each blocking beta report and schedule follow-up.
+226 observedBuild:candidate comparableWindow sessions:positive crashFreePct:minPct|Compare equivalent populations and review regressions with the release owner.
+227 observedBuild:candidate deviceClasses:contains sessions:positive worstAnrPct:maxPct|Inspect owner-provided Android diagnostics for each supported device class.
+228 observedBuild:candidate comparableWindow sessions:positive hangRate:max launchMs:max|Compare hang and launch measurements against the prior build on equivalent devices.`);
+  return {next,later,parse};
 })();
 if(typeof module!=="undefined") module.exports=reportContracts;

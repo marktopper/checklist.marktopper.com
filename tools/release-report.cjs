@@ -21,11 +21,16 @@ function check(type,input) {
     for(let i=0;i<4;i++) if((left[i]||0)!==(right[i]||0)) return (left[i]||0)>(right[i]||0);
     return false;
   }
-  if(["set","contains","subset"].includes(type)) {
-    if(!list(a)||!list(b)||(!b.length && type!=="subset")) return null;
+  if(["set","contains","subset","exactList"].includes(type)) {
+    if(!list(a)||!list(b)||(!b.length && type!=="subset" && type!=="exactList")) return null;
     const actual=new Set(a),expected=new Set(b);
     return type==="subset"?a.every(x=>expected.has(x)):
       (type==="contains"||a.length===b.length)&&b.every(x=>actual.has(x));
+  }
+  if(type==="p95") {
+    if(!number(b) || !Array.isArray(a) || a.length>10000 || !a.every(number) ||
+        !count(input.minimum) || input.minimum<3 || a.length<input.minimum) return null;
+    return a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1]<=b;
   }
   if(type==="p75") {
     if(!number(b) || !Array.isArray(a) || !a.length || a.length>10000 || !a.every(number) ||
@@ -52,7 +57,7 @@ function convert(doc,privateReport={}) {
     const {id,time,profile,values}=entry;
     const rule=owner.rule(id);
     const metric=rule && Object.keys(rule.fields).find(k=>rule.fields[k]==="p75");
-    const segment=metric?owner.segmentOf(values?.[metric]?.device,values?.[metric]?.window):"";
+    const segment=owner.native(id)?owner.nativeSegment(entry.system,entry.environment):metric?owner.segmentOf(values?.[metric]?.device,values?.[metric]?.window):"";
     const key=id+":"+profile+":"+segment;
     if(!rule || !values || typeof values!=="object" || Array.isArray(values) ||
        Object.keys(values).some(key=>!Object.hasOwn(rule.fields,key)) ||
@@ -61,6 +66,11 @@ function convert(doc,privateReport={}) {
     seen.add(key);
     if (id==="c097" && token(values.artifactCommit?.expected) && token(values.testsCommit?.expected) && values.artifactCommit.expected!==values.testsCommit?.expected)
       throw Error("Use one intended revision.");
+    if(id==="c204" && token(values.installerPublisher?.expected) && token(values.executablePublisher?.expected) &&
+        values.installerPublisher.expected!==values.executablePublisher.expected) throw Error("Use one expected publisher.");
+    if(id==="c207" && list(values.installedArchitectures?.expected) && list(values.launchedArchitectures?.expected) &&
+        !check("set",{actual:values.installedArchitectures.expected,expected:values.launchedArchitectures.expected}))
+      throw Error("Use the same architecture matrix for launch and installation.");
     const facts={};
     const outcomes=Object.entries(rule.fields).map(([field,type])=>{
       const value=values[field];
@@ -68,8 +78,8 @@ function convert(doc,privateReport={}) {
         (token(value?.actual) ? value.actual===doc.build && (value.expected==null || value.expected===doc.build) : null) :
         check(type,value);
       facts[field]={type,value,result};
-      if(type==="p75" && Array.isArray(value?.actual) && value.actual.every(number))
-        facts[field].percentile=value.actual.slice().sort((a,b)=>a-b)[Math.ceil(value.actual.length*.75)-1];
+      if(["p75","p95"].includes(type) && Array.isArray(value?.actual) && value.actual.every(number))
+        facts[field].percentile=value.actual.slice().sort((a,b)=>a-b)[Math.ceil(value.actual.length*(type==="p95"?.95:.75))-1];
       return result===null?"unknown":result?"met":"missed";
     });
     privateReport[key]=facts;
