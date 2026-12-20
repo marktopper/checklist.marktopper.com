@@ -18,6 +18,7 @@ function inspectTrace(trace,config) {
   const exact=(e,a)=>typeof a==="string" && a.length>0 && typeof e==="string" && e.length>0 ? a===e : null;
   const origin=new URL(config.target).origin;
   function route(value) {
+    if(typeof value!=="string" || !value.trim()) throw Error("A route is missing.");
     const u=new URL(value,config.target);
     if(u.origin!==origin || u.username || u.password || u.search || u.hash || !value) throw Error("Unexpected route in trace.");
     return u.pathname;
@@ -32,6 +33,8 @@ function inspectTrace(trace,config) {
     const path=route(required);
     add(29,byPath.has(path)?status(byPath.get(path).status):false,path);
   }
+  if([...byPath.values()].some(p=>status(p.status)!==true || p.status===204 || p.status===205 || p.status===206))
+    throw Error("Inspect complete successful pages only. Use the required route list for absent pages.");
   for(const field of ["title","description"]) {
     const groups=new Map();
     for(const [path,p] of byPath) {
@@ -40,14 +43,18 @@ function inspectTrace(trace,config) {
       if(!groups.has(key)) groups.set(key,[]);
       groups.get(key).push(path);
     }
-    for(const paths of groups.values()) add(26,paths.length===1,{field,paths});
+    for(const paths of groups.values()) add(26,byPath.size<2?null:paths.length===1,{field,paths});
   }
   const targets={privacy:13,support:14,canonical:19,internal:22,download:25};
   for(const [path,p] of byPath) {
     if(p.expectedPath) add(27,p.finalPath?route(p.finalPath)===route(p.expectedPath):null,path);
     for(const link of list(p.links)) {
-      const context={path,destination:link.to};
-      if(config.previousOrigin) add(28,new URL(link.to,config.target).origin!==new URL(config.previousOrigin).origin,context);
+      if(typeof link.to!=="string" || !link.to.trim()) throw Error("A link destination is missing.");
+      const destination=new URL(link.to,new URL(path,origin));
+      if(!["https:","http:"].includes(destination.protocol) || destination.username || destination.password ||
+         link.kind==="internal" && destination.origin!==origin) throw Error("Invalid link destination.");
+      const context={path,destination:destination.origin+destination.pathname};
+      if(config.previousOrigin) add(28,destination.origin!==new URL(config.previousOrigin).origin,context);
       if(!Object.hasOwn(targets,link.kind)) continue;
       const code=status(link.status);
       let result=code;
@@ -58,7 +65,7 @@ function inspectTrace(trace,config) {
       }
       add(targets[link.kind],result,context);
       if(link.fragment) {
-        const ids=byPath.get(route(link.to))?.ids;
+        const ids=destination.origin===origin?byPath.get(destination.pathname)?.ids:null;
         add(23,Array.isArray(ids)?ids.includes(link.fragment):null,context);
       }
     }
@@ -105,7 +112,9 @@ function inspectTrace(trace,config) {
         r.dialog.entered===true && r.dialog.returned===true?true:null,path);
     }
     for(const asset of list(p.resources)) {
-      const u=new URL(asset.url,config.target);
+      if(typeof asset.url!=="string" || !asset.url.trim()) throw Error("A resource address is missing.");
+      const u=new URL(asset.url,new URL(path,origin));
+      if(!["https:","http:"].includes(u.protocol) || u.username || u.password) throw Error("Invalid resource address.");
       const context={path,type:asset.type,destination:u.origin+u.pathname,status:asset.status};
       const code=status(asset.status);
       const name=u.origin+" "+asset.type;

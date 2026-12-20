@@ -63,4 +63,8 @@ assert.ok(!JSON.stringify(result).includes("PRIVATE"));
 assert.ok(JSON.stringify(details).includes("PRIVATE"));
 assert.equal(details.thirdParties["https://cdn.example"].executionMs,60);
 assert.equal(details.resources["https://cdn.example script"].bytes,300);
+assert.equal(inspected.find(r=>r.key==="c026").status,"manual");
+const invalidTrace=page=>aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>({...trace,pages:[{...trace.pages[0],...page}]}));
+for(const status of [404,403,204,206,null]) assert.throws(()=>invalidTrace({status}));
+for(const to of [undefined,"","  ","https://elsewhere.example/"]) assert.throws(()=>invalidTrace({links:[{kind:"internal",to,status:200}]}));
 assert.equal(details.services["https://api.example 500"],1);

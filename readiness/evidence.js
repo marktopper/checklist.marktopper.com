@@ -3,6 +3,8 @@
 const releaseEvidence = (() => {
   const phase = readinessRegister.items.filter(c=>c.phase==="First");
   const byKey = new Map(phase.map(c=>[c.id,c]));
+  const binding=()=>JSON.stringify([project.id,state.fields.version,state.websiteUrl,scopeChecks.confirmationScope(state),scopeChecks.scope(state)]);
+  let renderedFor;
   const labels = {
     historical:"Historical",pass:"Passed",fail:"Failed",warning:"Needs review",not_detected:"Not detected",
     unavailable:"Unavailable",skipped:"Skipped",not_applicable:"Not applicable",manual:"Manual",
@@ -52,7 +54,7 @@ const releaseEvidence = (() => {
         typeof row.build!=="string" || row.build.length>100 ||
         typeof row.target!=="string" || row.target.length>2048 ||
         (row.target && (!isHttpUrl(row.target)||hasEmbeddedCredentials(row.target)||hasSensitiveUrlSuffix(row.target)))) continue;
-      output[id]={key:row.key,profile,method,status:row.status,details:row.details,source:row.source,scope:row.scope,
+      output[id]={key:row.key,binding:typeof row.binding==="string"?row.binding.slice(0,512):null,profile,method,status:row.status,details:row.details,source:row.source,scope:row.scope,
         expiresAt:Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,time:row.time,build:row.build,target:row.target,imported:row.imported===true};
     }
     return output;
@@ -77,13 +79,13 @@ const releaseEvidence = (() => {
       for(const record of Object.values(saved).filter(r=>r.key===item.id)) {
         const expired=record.key==="securitytxt" && record.status==="pass" &&
           (!record.expiresAt || record.expiresAt<=Date.now());
-        const stale=expired || record.imported || !record.build || record.build!==state.fields.version ||
+        const stale=record.binding!==scopeChecks.confirmationScope(state) || expired || record.imported || !record.build || record.build!==state.fields.version ||
           hasSensitiveUrlSuffix(state.websiteUrl) || record.target!==stripQuery(state.websiteUrl||"") ||
           Date.now()-record.time>86400000;
         const details=expired?"Contact document expiry reached or unknown. Select a current copy.":record.details;
         choices.push({...record,stale,details});
       }
-      const ranking=["fail","warning","unavailable","manual","not_detected","skipped","not_applicable","pass"];
+      const ranking=["fail","warning","unavailable","manual","not_detected","skipped","pass","not_applicable"];
       choices.sort((a,b)=>Number(!!a.stale)-Number(!!b.stale) ||
         ranking.indexOf(a.status)-ranking.indexOf(b.status));
       const finding=choices[0];
@@ -93,10 +95,11 @@ const releaseEvidence = (() => {
       const status=stale?"historical":conflict?"warning":finding?.status || "manual";
       return {item,finding,status,stale,conflict,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
-        measured:!!finding && !stale && ["pass","fail","warning"].includes(finding.status)};
+        measured:current.some(r=>["pass","fail","warning"].includes(r.status))};
     });
   }
   function store(records) {
+    if(renderedFor!==binding()) {update();return false;}
     const time=Date.now();
     if (!state.fields.version?.trim() || !state.websiteUrl || hasSensitiveUrlSuffix(state.websiteUrl) || hasEmbeddedCredentials(state.websiteUrl))
       return notify("Set the release version and a clean website address in Settings before adding evidence.");
@@ -104,7 +107,7 @@ const releaseEvidence = (() => {
     for(const entry of records) {
       const key=entry.method ? [entry.key,entry.method,entry.profile].join(":") : entry.key;
       if(next[key]?.time>entry.time) return notify("A newer observation already exists. Import a current report.");
-      next[key]={...entry,time:entry.time || time,build:state.fields.version || "",target:stripQuery(state.websiteUrl||"")};
+      next[key]={...entry,binding:scopeChecks.confirmationScope(state),time:entry.time || time,build:state.fields.version || "",target:stripQuery(state.websiteUrl||"")};
     }
     const validated=clean(next);
     if(Object.keys(validated).length!==Object.keys(next).length) return notify("Check your release version and URL before saving evidence.");
@@ -201,6 +204,7 @@ const releaseEvidence = (() => {
     form.elements.documentFile.parentElement.hidden=!xml && form.elements.observed.value!=="supplied";
   }
   function view() {
+    renderedFor=binding();
     return '<div class="title"><h1>Release evidence</h1><button onclick="go(3)">Edit release</button></div>'+
       '<p>Review supporting observations for this build. Only your manual decisions count toward the main checklist.</p>'+
       (web()?documentForm()+originalForm()+reportForm():"")+
@@ -212,6 +216,11 @@ const releaseEvidence = (() => {
   function update() {
     const root=$("#evidence-list");
     if (!root) return;
+    if(renderedFor!==binding()) {
+      render();
+      notify("Release details changed. Select the local evidence for this release again.");
+      return;
+    }
     const key=$("#evidence-search").value.trim().toLowerCase(),status=$("#evidence-state").value;
     const all=results();
     const display=all.filter(({item,status:s})=>(!status||s===status) &&

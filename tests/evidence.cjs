@@ -2,7 +2,7 @@ const {chromium}=require("playwright-core");
 const assert=require("node:assert/strict");
 const origin="http://127.0.0.1:8000";
 async function exercise(browser) {
-  const page=await browser.newPage();
+  const page=await (await browser.newContext()).newPage();
   const errors=[],network=[];
   page.setDefaultTimeout(5000);
   page.on("pageerror",e=>errors.push(e.message));
@@ -65,12 +65,25 @@ async function exercise(browser) {
   assert.match(await page.locator(".file-review pre").textContent(),/never-export <img>/);
   await source.click();
   await page.waitForFunction(()=>!document.querySelector(".file-review pre").textContent);
+  const mixed=await page.evaluate(()=>{
+    const counts=()=>reviewCards.summary(state,rows(),releaseEvidence.results());
+    const before=counts();
+    for(const id of ["c011","c023"]) {
+      state.localEvidence[id+":browser:desktop"]={...state.localEvidence[id],method:"browser",profile:"desktop",status:"pass"};
+    }
+    state.localEvidence.c023.status="not_applicable";
+    const after=counts();
+    for(const id of ["c011","c023"]) delete state.localEvidence[id+":browser:desktop"];
+    state.localEvidence.c023.status="warning";
+    return [after.total-before.total,after.evidenced-before.evidenced];
+  });
+  assert.deepEqual(mixed,[0,1]);
   const variants = await page.evaluate(()=>{
     const target=state.websiteUrl;
     const time=Date.now();
     const publicCheck={key:"c011",status:"warning",details:"Invalid structured data",label:"Schema"};
-    state.websiteReport={checks:[publicCheck],build:"1.1",checked_at_unix:Math.floor(time/1000)};
-    const row={key:"c011",status:"pass",details:"Valid sample",source:"Owner report",scope:"Desktop",
+    state.websiteReport={binding:scopeChecks.confirmationScope(state),checks:[publicCheck],build:"1.1",checked_at_unix:Math.floor(time/1000)};
+    const row={binding:scopeChecks.confirmationScope(state),key:"c011",status:"pass",details:"Valid sample",source:"Owner report",scope:"Desktop",
       method:"browser",profile:"desktop",target,time,build:"1.0"};
     state.localEvidence["c011:browser:desktop"]=row;
     const result=()=>releaseEvidence.results().find(r=>r.item.id==="c011");
@@ -120,6 +133,19 @@ async function exercise(browser) {
   await click("Evidence");
   assert.equal(await page.locator("#evidence-c020").count(),0);
   assert.equal(await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total),prior-1);
+  assert.equal(await page.locator("#evidence-c066 summary strong").textContent(),"Historical");
+  await source.click();
+  await form.locator("textarea").fill("previous release");
+  await page.setInputFiles("[name=documentFile]",{name:"security.txt",mimeType:"text/plain",buffer:Buffer.from("previous")});
+  const other=await page.context().newPage();
+  await other.goto(origin);
+  await other.getByRole("button",{name:"Settings",exact:true}).first().click();
+  await other.fill("[name=version]","2.0");
+  await other.click("#create");
+  await page.waitForFunction(()=>state.fields.version==="2.0");
+  assert.equal(await form.locator("textarea").inputValue(),"");
+  assert.equal(await page.locator("[name=documentFile]").inputValue(),"");
+  await other.close();
   assert.deepEqual(errors,[]);
   console.log("Evidence forms, keyboard, three widths, no file upload, optional document states and checklist link passed");
 }

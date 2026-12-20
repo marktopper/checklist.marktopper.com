@@ -5,10 +5,10 @@ const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
 (async()=>{
-  const config={version:1,scopeConfirmed:true,build:"1.0",target:"https://sample.example/",visible:["go"],keyboard:["go","hidden"]};
+  const config={version:1,scopeConfirmed:true,build:"1.0",target:"https://sample.example/",visible:["go"],keyboard:["go","end","hidden"]};
   const source='<!doctype html><html lang="en"><style>button{width:120px;height:40px} @media(prefers-color-scheme:dark){#go{display:none}} @media(max-width:500px){h1{width:640px}}</style>'+
     '<main><h1>Test</h1><h3>Example</h3><button id="go">Go</button><button id="hidden" hidden>Invisible</button>'+
-    '<a href="#missing">Broken</a><script>document.getElementById("go").remove()</script><img src="https://never.example/item"></main></html>';
+    '<a href="#missing">Broken</a><script>document.getElementById("go").remove()</script><img src="https://never.example/item"><div style="height:3000px"></div><button id="end">End</button></main></html>';
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"checklist-layout-"));
   try {
     const {report,intercepted}=await layout(config,source,{screenshots:dir});

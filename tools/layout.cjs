@@ -37,7 +37,7 @@ async function layout(config,html,options={}) {
       status:200,contentType:"text/html; charset=utf-8",
       headers:{"Content-Security-Policy":"default-src 'none'; script-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'"},
       body:html
-    }),{times:1});
+    }),{times:2});
     await page.goto(fixture);
     if(page.url()!==fixture) throw Error("Only a static fixture is supported.");
     const profiles=[
@@ -45,6 +45,15 @@ async function layout(config,html,options={}) {
       ["landscape",844,390,"light"],["dark",390,844,"dark"],["text",390,844,"light"],
     ];
     const samples={};
+    const runKeyboard=async()=>{
+      const reached=new Set();
+      for(let i=0;keyboard.length && reached.size<keyboard.length && i<100;i++) {
+        await page.keyboard.press("Tab");
+        const id=await page.evaluate(()=>document.activeElement?.id);
+        if(keyboard.includes(id)) reached.add(id);
+      }
+      for(const id of keyboard) add(56,reached.has(id));
+    };
     for (const [label,width,height,colorScheme] of profiles) {
       await page.setViewportSize({width,height});
       await page.emulateMedia({colorScheme,reducedMotion:"reduce"});
@@ -124,13 +133,14 @@ async function layout(config,html,options={}) {
         add(24,image.inline?image.loaded:null);
         add(72,image.inline && image.loaded?image.sized:null);
       }
-      const reached=new Set();
-      for(let i=0;keyboard.length && reached.size<keyboard.length && i<100;i++) {
-        await page.keyboard.press("Tab");
-        const id=await page.evaluate(()=>document.activeElement?.id);
-        if(keyboard.includes(id)) reached.add(id);
-      }
-      for(const id of keyboard) add(56,reached.has(id));
+    }
+    // Use a clean phone document after all visual profiles. Tab may scroll the page.
+    if(keyboard.length) {
+      await page.setViewportSize({width:390,height:844});
+      await page.emulateMedia({colorScheme:"light",reducedMotion:"reduce"});
+      await page.goto(fixture);
+      if(page.url()!==fixture) throw Error("Only a static fixture is supported.");
+      await runKeyboard();
     }
     for (const [id,label] of [[47,"text"],[48,"landscape"],[49,"dark"]]) {
       for (const [i,row] of samples[label].items.entries()) {

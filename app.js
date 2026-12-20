@@ -566,6 +566,7 @@ function normalizeReport(report, withPrior = true) {
     partial: report.partial === true,
     outcome: typeof report.outcome === "string" && !containsCredentialUrl(report.outcome) ? report.outcome.slice(0, 200) : "",
     reserved: ["robots", "page"].includes(report.reserved) ? report.reserved : null,
+    binding: typeof report.binding === "string" ? report.binding.slice(0,512) : null,
     build: typeof report.build === "string" ? report.build.slice(0, 100) : null,
     requests: Array.isArray(report.requests) ? report.requests.filter((v) => ["robots", "page"].includes(v)).slice(0, 2) : [],
   };
@@ -1340,7 +1341,7 @@ function openGroup(i, id = "") {
 const attention = (c) =>
   ["warning", "fail", "needs_attention"].includes(c.status);
 const staleReport = (report) => !!report && (
-  report.historical || !report.build || report.build !== state.fields.version ||
+  report.binding !== scopeChecks.confirmationScope(state) || report.historical || !report.build || report.build !== state.fields.version ||
   !report.checked_at_unix || Date.now() / 1000 - report.checked_at_unix > 86400
 );
 const findings = () =>
@@ -1348,7 +1349,7 @@ const findings = () =>
 function retainedFindings() {
   const active = state.websiteScan;
   const report = active || state.websiteAttempt || state.websiteReport;
-  const stale = active ? active.build !== state.fields.version : staleReport(report);
+  const stale = active ? !active.build || active.binding !== scopeChecks.confirmationScope(state) || active.build !== state.fields.version : staleReport(report);
   const latest = findings().map((c) => ({...c, build:report?.build || "",
     observedAt:active ? runs.get(project.id)?.latest?.checked_at_unix : report?.checked_at_unix,
     label:(stale ? "Historical · " : "") + c.label, stale}));
@@ -1748,7 +1749,7 @@ async function start(url) {
     return notify("Use a public HTTPS page without private paths, credentials, query strings, fragments or encoded characters.");
   url = new URL(url).href;
   const previous = state.websiteReport;
-  if (!state.websiteAttempt && previous && !previous.partial && !previous.historical && previous.build === (state.fields.version || "") &&
+  if (!state.websiteAttempt && previous && previous.binding===scopeChecks.confirmationScope(state) && !previous.partial && !previous.historical && previous.build === (state.fields.version || "") &&
       samePageTarget(previous.target_url, url) && Date.now() / 1000 - previous.checked_at_unix < 60) {
     go(2);
     return notify("Showing the last minute’s report. Wait one minute before checking again.");
@@ -1760,7 +1761,7 @@ async function start(url) {
   const p = project,
     d = state,
     run = { log: [], stage: "queued" },
-    job = { startedAt: Date.now(), targetUrl: url, build: state.fields.version || "" };
+    job = { binding: scopeChecks.confirmationScope(d), startedAt: Date.now(), targetUrl: url, build: state.fields.version || "" };
   d.websiteScan = job;
   runs.set(p.id, run);
   log(run, "Submitting");
@@ -1810,7 +1811,7 @@ function finishPartial(p, job, results, message) {
     const previous = last?.checks?.length ? last : last?.previous;
     p.data.websiteAttempt = normalizeReport({
       ...results, previous, checks: results?.checks || [], partial: true, outcome: message,
-      build: job.build, target_url: job.targetUrl, requested_url: job.targetUrl, final_url: job.targetUrl,
+      binding: job.binding, build: job.build, target_url: job.targetUrl, requested_url: job.targetUrl, final_url: job.targetUrl,
     });
   }
   persist(p);
@@ -1904,7 +1905,7 @@ async function resume(p) {
       if (r.status === "completed") {
         const report = normalizeReport({
           ...r.results,
-          build: job.build,
+          binding: job.binding, build: job.build,
           target_url: job.targetUrl,
         });
         if (!report || !samePageTarget(report.requested_url, stripQuery(job.targetUrl)))
