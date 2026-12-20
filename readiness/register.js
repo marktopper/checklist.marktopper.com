@@ -1,6 +1,7 @@
 // The same catalogue drives the offline UI and the delivery ledger. A parent
 // is a link to a manual decision. It never gives that decision extra points.
 const readinessRegister = ((rows) => {
+  const contracts=typeof module==="undefined"?reportContracts:require("./contracts.js");
   const sources = {
     scope: "https://sre.google/sre-book/reliable-product-launches/",
     search: "https://developers.google.com/search/docs",
@@ -22,6 +23,9 @@ const readinessRegister = ((rows) => {
     c002: "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
     c003: "https://www.w3.org/International/questions/qa-html-encoding-declarations",
     c004: "https://www.w3.org/International/articles/language-tags/",
+    updates:"https://ubuntu.com/security/notices",
+    changed:"https://docs.github.com/actions",
+    deploy:"https://docs.github.com/actions",
     domain:"https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name",
     c010:"https://html.spec.whatwg.org/multipage/links.html#rel-icon",
     c016:"https://www.sitemaps.org/protocol.html", c017:"https://www.sitemaps.org/protocol.html",
@@ -52,8 +56,8 @@ const readinessRegister = ((rows) => {
     16:"Sitemap",17:"Sitemap",18:"Sitemap",20:"Localization",21:"PWA",
     25:"Downloads",28:"Domain migration",33:"Localization",34:"Localization",43:"Consent",
     49:"Dark theme",57:"Dialogs",60:"Data tables",61:"Video",112:"Accounts",
-    113:"Accounts",114:"Accounts",122:"Payments",123:"Subscriptions",124:"Notifications",
-    125:"Deep links",126:"Accounts",139:"Consent",161:"Analytics",185:"Notifications",
+    113:"Accounts",114:"Accounts",115:"Accounts",122:"Payments",123:"Subscriptions",124:"Notifications",
+    125:"Deep links",126:"Accounts",177:"Deep links",139:"Consent",161:"Analytics",185:"Notifications",
     197:"Foldable",202:"Stylus",213:"File associations",214:"Protocol handlers",
     224:"Purchases",233:"Feature flags",agents:"AI assistance",skills:"AI assistance",
   };
@@ -191,6 +195,21 @@ const readinessRegister = ((rows) => {
         report ? "Owner summary import. Collection and platform verification pending." : scope || file ? "Local summaries only. Manual verification still required." : "Evidence adapter pending",
       test: extra ? methods.length?"Local fixture. No user publication.":"Manual. Mapping checked only." : isPublic ? "Local response observed. Full criterion not yet verified." : scope || file ? "Offline fixtures passed" : report ? "Importer fixture only. No live measurement claim." : "Not run",
     };
+    if (phase==="Next") {
+      const rule=contracts.next[id];
+      if(!rule) throw Error("No owner contract for "+id);
+      Object.assign(result,{
+        method:"Owner-run "+input.toLowerCase(),fixture:"tests/owner.cjs",delivery:"partial",
+        authority:"Owner-controlled release reports only",
+        remediation:rule.fix+" Recheck the same profile and import an updated summary.",
+        reason:"Offline report comparison. No hosted provider access or independent verification.",
+        test:"Synthetic contract and importer fixtures only."
+      });
+    } else if(phase==="First" && (isPublic || scope)) {
+      result.delivery="shipped";
+      result.reason=isPublic?"Public response and local fixtures. Additional owner evidence may be required.":"Project fields and human review.";
+      result.test=isPublic?"Production homepage queue checked at cf4e126.":"Local project fixtures passed.";
+    }
     return Object.freeze(result);
   }
   return Object.freeze({version: 1, items: Object.freeze(rows.map(register))});

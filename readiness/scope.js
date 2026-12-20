@@ -54,7 +54,7 @@ const scopeChecks = (() => {
         if (!url.search && !url.hash && !url.username && !url.password) site=url.origin+url.pathname;
       } catch {}
     }
-    const exclusions=Object.keys(data.fields).filter(k=>k.startsWith("exclude-") && data.fields[k]==="yes").sort();
+    const exclusions=Object.keys(data.fields).filter(k=>(k==="ai-review" || k.startsWith("exclude-")) && data.fields[k]==="yes").sort();
     return JSON.stringify([site,[...new Set(data.platforms)].sort(),[...new Set((data.fields.features || "").split(",").map(x=>x.trim()).filter(Boolean))].sort(),...exclusions]);
   }
   return {evaluate,scope,isCurrent,confirmationScope};

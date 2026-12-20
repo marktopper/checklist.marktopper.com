@@ -1038,7 +1038,7 @@ dialog::backdrop {
 .evidence-link svg { color:var(--blue) }
 .evidence-link small { color:#40516d }
 .file-review, #evidence-list section { margin:1.2rem 0 }
-.file-review input, .file-review select { width:100%; max-width:100% }
+.file-review input:not([type=checkbox]), .file-review select { width:100%; max-width:100% }
 .file-review label[hidden] { display:none }
 #evidence-list summary { gap:1rem; align-items:start }
 #evidence-list summary strong { text-align:right }

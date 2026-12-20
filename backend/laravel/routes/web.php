@@ -9,7 +9,7 @@ Route::withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, Va
     Route::get('/readiness/{script}.js', fn (string $script) => response()->file(
         base_path('../../readiness/'.$script.'.js'),
         ['Content-Type' => 'text/javascript; charset=utf-8'],
-    ))->whereIn('script', ['catalogue', 'register', 'documents', 'scope', 'original', 'evidence', 'cards', 'browser-report', 'rules', 'recommendations']);
+    ))->whereIn('script', ['catalogue', 'contracts', 'register', 'owner', 'documents', 'scope', 'original', 'evidence', 'cards', 'browser-report', 'rules', 'recommendations']);
     Route::get('/sync.js', fn () => response()->file(base_path('../../sync.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
     Route::get('/', fn () => response()->file(base_path('../../index.html')));
     Route::get('/app.js', fn () => response()->file(base_path('../../app.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));

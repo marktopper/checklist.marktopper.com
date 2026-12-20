@@ -130,12 +130,12 @@ async function exercise(browser) {
   await page.waitForSelector("#evidence-c091 .Passed");
   const prior=await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total);
   await click("Settings");
-  await page.getByText("Optional website features").click();
+  await page.getByText("Optional features").click();
   await page.selectOption("[name=exclude-localization]","yes");
   await page.click("#create");
   await click("Evidence");
   assert.equal(await page.locator("#evidence-c020").count(),0);
-  assert.equal(await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total),prior-1);
+  assert.equal(await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results()).total),prior-3);
   assert.equal(await page.locator("#evidence-c066 summary strong").textContent(),"Historical");
   await source.click();
   await form.locator("textarea").fill("previous release");
@@ -152,7 +152,7 @@ async function exercise(browser) {
   await click("Release date");
   await page.waitForSelector("#evidence-c089[open]");
   await click("Settings");
-  await page.getByText("Optional website features").click();
+  await page.getByText("Optional features").click();
   await page.selectOption("[name=exclude-localization]","");
   await other.getByRole("button",{name:"Settings",exact:true}).first().click();
   await other.fill("[name=owner]","Updated");

@@ -1,0 +1,81 @@
+const {chromium}=require("playwright-core");
+const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
+const {convert}=require("../tools/release-report.cjs");
+const origin="http://127.0.0.1:8000";
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome",headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
+    const errors=[];
+    page.setDefaultTimeout(6000);
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("dialog",d=>d.accept());
+    let uploads=0;
+    await page.route("**/*",route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.origin!==origin || (req.method()!=="GET" && !url.pathname.endsWith("/session"))) {
+        uploads++;
+        return route.abort();
+      }
+      return route.continue();
+    });
+    const button=name=>page.getByRole("button",{name,exact:true}).first().click();
+    await page.goto(origin);
+    await page.getByText("Desktop",{exact:true}).click();
+    await page.getByText("Tablet",{exact:true}).click();
+    await page.fill("[name=product]","Private product");
+    await page.fill("[name=version]","1.0");
+    await page.click("#create");
+    await button("Evidence");
+    await page.getByText("Import CI, build and monitoring evidence").click();
+    const waiting=page.waitForEvent("download");
+    await button("Download owner template");
+    const file=await waiting;
+    const doc=JSON.parse(await fs.readFile(await file.path(),"utf8"));
+    await file.delete();
+    assert.equal(doc.scopeConfirmed,false);
+    assert.ok(!JSON.stringify(doc).includes("Private product"));
+    assert.ok(!doc.observations.some(r=>r.id==="agents" || r.id==="c175"));
+    const records=doc.observations.filter(r=>r.id==="c097");
+    assert.equal(records.length,2);
+    const submit=async summary=>{
+      await page.setInputFiles("[name=ownerSummary]",{name:"summary.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(summary))});
+      await page.evaluate(()=>document.querySelector("#notice").textContent="");
+      await button("Import owner summary");
+      await page.waitForFunction(()=>document.querySelector("#notice").textContent);
+      const message=await page.locator("#notice").textContent();
+      if(summary.scope===doc.scope) assert.match(message,/Saved the local summary/);
+    };
+    for(const entry of records) {
+      entry.time=Date.now();
+      entry.values={artifactCommit:{actual:"PRIVATE",expected:"PRIVATE"},testsCommit:{actual:"PRIVATE",expected:"PRIVATE"}};
+    }
+    const make=items=>convert({...doc,scopeConfirmed:true,observations:items});
+    const status=()=>page.locator("#evidence-c097 summary strong").textContent();
+    await submit(make(records.slice(0,1)));
+    assert.equal(await status(),"Manual");
+    await submit(make(records));
+    assert.equal(await status(),"Passed");
+    records[0].values.testsCommit.actual="OTHER";
+    await submit(make(records));
+    assert.equal(await status(),"Needs review");
+    await submit({...make(records),scope:"0".repeat(64)});
+    await page.getByText(/Check the owner summary version/).waitFor();
+    assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes("PRIVATE")));
+    await page.getByText("Schedule a follow-up review").click();
+    await button("Set reminder");
+    await page.getByText(/Review due\./).waitFor();
+    await page.reload();
+    await button("Evidence");
+    assert.equal(await status(),"Needs review");
+    await page.getByText(/Review due\./).waitFor();
+    await page.getByText("Schedule a follow-up review").click();
+    await button("Cancel reminder");
+    await page.getByText("No reminder for this build.").waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(uploads,0);
+    assert.deepEqual(errors,[]);
+    console.log("Owner template, platform gaps, conflicts, wrong scope, reminder and local persistence passed.");
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

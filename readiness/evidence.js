@@ -1,7 +1,7 @@
 // A private, browser-only set of evidence summaries per project. File contents
 // and intermediate document values are discarded as soon as evaluation ends.
 const releaseEvidence = (() => {
-  const phase = readinessRegister.items.filter(c=>c.phase==="First");
+  const phase = readinessRegister.items.filter(c=>c.phase!=="Later");
   const byKey = new Map(phase.map(c=>[c.id,c]));
   const binding=()=>JSON.stringify([project.id,state.fields.version,state.websiteUrl,scopeChecks.confirmationScope(state),scopeChecks.scope(state)]);
   let renderedFor;
@@ -22,9 +22,10 @@ const releaseEvidence = (() => {
   };
   const excludedKey=feature=>"exclude-"+feature.toLowerCase().replaceAll(" ","-");
   function exclusions(){
-    const features=[...new Set(phase.filter(c=>c.platform==="Website" && c.feature!=="Core").map(c=>c.feature))].sort();
-    return '<details><summary>Optional website features</summary><p>Exclude only features your release does not offer. This changes evidence totals. Scope changes require manual reconfirmation.</p>'+
-      features.map(feature=>{
+    const features=[...new Set(phase.filter(c=>c.feature!=="Core").map(c=>c.feature))].sort();
+    return '<details><summary>Optional features</summary><p>Exclude only features your release does not offer. Enable AI guidance checks separately. This changes evidence totals. Scope changes require manual reconfirmation.</p>'+
+      '<label class="field">AI-assisted project<select name="ai-review"><option value="">Off</option><option value="yes" '+(state.fields["ai-review"]==="yes"?"selected":"")+'>Include guidance review</option></select></label>'+
+      features.filter(f=>f!=="AI assistance").map(feature=>{
         const key=excludedKey(feature);
         return '<label class="field">'+esc(feature)+'<select name="'+key+'"><option value="">Include in review</option>'+
           '<option value="yes" '+(state.fields[key]==="yes"?"selected":"")+'>Not applicable</option></select></label>';
@@ -43,8 +44,8 @@ const releaseEvidence = (() => {
     const output={};
     for (const [id,row] of Object.entries(raw)) {
       if (!row || typeof row.key!=="string" || !byKey.has(row.key)) continue;
-      const profile=["desktop","mobile","tablet","matrix","unspecified"].includes(row.profile)?row.profile:null;
-      const method=["browser","axe","lighthouse","journey","manifest"].includes(row.method)?row.method:null;
+      const profile=["desktop","mobile","tablet","matrix","unspecified","ios","android","website"].includes(row.profile)?row.profile:null;
+      const method=["browser","axe","lighthouse","journey","manifest","owner"].includes(row.method)?row.method:null;
       const key=method && profile ? [row.key,method,profile].join(":") : row.key;
       if (key!==id || !Object.hasOwn(labels,row.status) ||
         typeof row.details!=="string" || row.details.length>1000 ||
@@ -60,8 +61,9 @@ const releaseEvidence = (() => {
     return output;
   }
   function eligible() {
-    return phase.filter(c=>c.platform==="All" || (c.platform==="Website" && web() &&
-      (c.feature==="Core" || state.fields[excludedKey(c.feature)]!=="yes")));
+    return phase.filter(c=>state.platforms.some(p=>ownerReports.supports(c,p)) &&
+      (c.feature==="AI assistance"?state.fields["ai-review"]==="yes":
+        c.feature==="Core" || state.fields[excludedKey(c.feature)]!=="yes"));
   }
   function results() {
     const day = new Date();
@@ -92,8 +94,11 @@ const releaseEvidence = (() => {
       const stale=!!finding?.stale;
       const current=choices.filter(r=>!r.stale);
       const conflict=current.some(r=>r.status==="pass") && current.some(r=>["fail","warning"].includes(r.status));
-      const status=stale?"historical":conflict?"warning":finding?.status || "manual";
-      return {item,finding,status,stale,conflict,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
+      const remaining=item.phase==="First"?[]:state.platforms.filter(profile=>ownerReports.supports(item,profile) &&
+        !current.some(row=>row.method==="owner" && row.profile===profile));
+      const incomplete=remaining.length>0;
+      const status=incomplete && finding?.status==="pass" && !stale?"manual":stale?"historical":conflict?"warning":finding?.status || "manual";
+      return {item,finding,status,stale,conflict,remaining,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
         measured:current.some(r=>["pass","fail","warning"].includes(r.status))};
     });
@@ -101,7 +106,7 @@ const releaseEvidence = (() => {
   function store(records) {
     if(renderedFor!==binding()) {update();return false;}
     const time=Date.now();
-    if (!state.fields.version?.trim() || !state.websiteUrl || hasSensitiveUrlSuffix(state.websiteUrl) || hasEmbeddedCredentials(state.websiteUrl))
+    if (!state.fields.version?.trim() || (!state.websiteUrl && records.some(r=>r.method!=="owner")) || hasSensitiveUrlSuffix(state.websiteUrl) || hasEmbeddedCredentials(state.websiteUrl))
       return notify("Set the release version and a clean website address in Settings before adding evidence.");
     const next={...clean(state.localEvidence)};
     for(const entry of records) {
@@ -207,7 +212,7 @@ const releaseEvidence = (() => {
     renderedFor=binding();
     return '<div class="title"><h1>Release evidence</h1><button onclick="go(3)">Edit release</button></div>'+
       '<p>Review supporting observations for this build. Only your manual decisions count toward the main checklist.</p>'+
-      (web()?documentForm()+originalForm()+reportForm():"")+
+      (web()?documentForm()+originalForm()+reportForm():"")+ownerReports.form()+
       '<div class="filters"><input id="evidence-search" type="search" aria-label="Find evidence" placeholder="Find evidence" oninput="releaseEvidence.update()">'+
       '<select aria-label="Evidence status" id="evidence-state" onchange="releaseEvidence.update()"><option value="">All statuses</option>'+
       Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select></div>'+
@@ -221,6 +226,7 @@ const releaseEvidence = (() => {
       notify("Release details changed. Select the local evidence for this release again.");
       return;
     }
+    ownerReports.refresh();
     const key=$("#evidence-search").value.trim().toLowerCase(),status=$("#evidence-state").value;
     const all=results();
     const display=all.filter(({item,status:s})=>(!status||s===status) &&
@@ -233,7 +239,7 @@ const releaseEvidence = (() => {
     }
     root.innerHTML=[...groups].map(([heading,items])=>'<section><h2>'+esc(heading)+'</h2>'+items.map(detail).join("")+'</section>').join("") || "<p>No matching evidence.</p>";
   }
-  function detail({item,finding,status,stale,source,time,build,alternatives,conflict}) {
+  function detail({item,finding,status,stale,source,time,build,alternatives,conflict,remaining}) {
     const [section]=item.anchor.split("-");
     const warning=stale?"Historical or unverified · Observed "+esc(labels[finding.status])+" · ":"";
     return '<details id="evidence-'+item.id+'"><summary>'+esc(item.label)+'<strong class="'+
@@ -244,6 +250,7 @@ const releaseEvidence = (() => {
       esc(finding?.details || "No observation yet. Review the indicated requirement and record the result on its checklist row.")+'</p>'+
       (finding?'<p>'+esc(build || "Unversioned")+" · "+esc(time?new Date(time).toLocaleString():"Time unavailable")+
       " · "+esc(finding.scope || "Submitted page")+'</p>':"")+
+      (remaining.length?'<p>Awaiting owner evidence for '+esc(remaining.join(", "))+'.</p>':"")+
       (conflict?'<p class="warn">Conflicting results. Compare the profiles and sources before confirming.</p>':"")+
       alternatives.map(r=>'<p>'+(r.stale?"Historical · ":"")+esc(r.scope || r.source)+" · "+esc(r.build || "Unversioned")+" · "+
         esc(r.time?new Date(r.time).toLocaleString():"No time")+" · "+esc(r.status)+" · "+esc(r.details)+'</p>').join("")+
@@ -261,5 +268,5 @@ const releaseEvidence = (() => {
       entry.scrollIntoView({block:"start"});
     }
   }
-  return {openItem,view,update,review,source,importReport,fileMode,profile,clean,results};
+  return {eligible,store,openItem,view,update,review,source,importReport,fileMode,profile,clean,results};
 })();
