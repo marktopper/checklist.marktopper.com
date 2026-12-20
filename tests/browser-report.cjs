@@ -85,3 +85,16 @@ assert.equal(sampleState({structured:[schema]},"c011"),"pass");
 for(const invalid of [{validJson:"false"},{actualType:0},{expectedType:" "},{required:[1],present:[1]},{present:"name"}])
   assert.equal(sampleState({structured:[{...schema,...invalid}]},"c011"),"manual");
 assert.equal(details.services["https://api.example 500"],1);
+const resources=[{type:"image",element:"img.PRIVATE",url:"https://cdn.example/PRIVATE",status:404,bytes:1000,executionMs:0},
+  {type:"script",url:"https://cdn.example/app.js",status:200,bytes:50,executionMs:2}];
+const mixedTrace={...trace,pages:[{...trace.pages[0],resources}]};
+const costs={};
+const mixedResult=aggregate({...cfg,trace:"snapshot",lighthouse:null,axe:null},()=>mixedTrace,costs);
+assert.equal(costs.byRoute[24][0].context.element,"img.PRIVATE");
+assert.equal(costs.thirdParties["https://cdn.example"].bytes,1050);
+assert.equal(sampleState({resources},"c077"),"fail");
+assert.ok(!JSON.stringify(mixedResult).includes("PRIVATE"));
+delete resources[0].executionMs;
+assert.equal(sampleState({resources},"c077"),"fail");
+resources[0].bytes=50;
+assert.equal(sampleState({resources},"c077"),"manual");

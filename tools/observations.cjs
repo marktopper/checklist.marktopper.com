@@ -138,12 +138,18 @@ function inspectTrace(trace,config) {
         const key=u.origin+" "+String(asset.status);
         services.set(key,(services.get(key)||0)+1);
       }
+      if(u.origin!==origin) {
+        const totals=providers.get(u.origin)||{bytes:0,executionMs:0,unknown:0};
+        if(valid(asset.bytes)) totals.bytes+=asset.bytes;
+        if(valid(asset.executionMs)) totals.executionMs+=asset.executionMs;
+        if(!valid(asset.bytes) || !valid(asset.executionMs)) totals.unknown++;
+        providers.set(u.origin,totals);
+      }
       if(asset.type!=="api" && code!==true) {
-        if(asset.type==="image") { add(24,code,context);add(72,null,context);add(73,null,context); }
+        if(asset.type==="image") { add(24,code,{...context,element:asset.element});add(72,null,context);add(73,null,context); }
         if(asset.type==="font") add(76,null,context);
         if(["style","script","text","html"].includes(asset.type)) add(74,null,context);
         if(asset.type==="html" || asset.versioned===true) add(75,null,context);
-        if(u.origin!==origin) add(77,null,context);
         continue;
       }
       if(asset.type==="image") {
@@ -159,20 +165,14 @@ function inspectTrace(trace,config) {
         add(76,number(asset.bytes,asset.limit),{...context,bytes:asset.bytes});
         add(76,asset.fallbackVisible,context);
       }
-      if(u.origin!==origin) {
-        const group=providers.get(u.origin)||{bytes:0,executionMs:0,unknown:0};
-        if(valid(asset.bytes) && valid(asset.executionMs)) {
-          group.bytes+=asset.bytes;
-          group.executionMs+=asset.executionMs;
-        } else group.unknown++;
-        providers.set(u.origin,group);
-      }
     }
   }
   for(const [provider,group] of providers) {
     const limit=trace.thirdPartyBudget;
-    add(77,group.unknown || !valid(limit?.bytes) || !valid(limit?.executionMs)?null:
-      group.bytes<=limit.bytes && group.executionMs<=limit.executionMs,provider);
+    const bytes=number(group.bytes,limit?.bytes);
+    const execution=number(group.executionMs,limit?.executionMs);
+    add(77,bytes===false || execution===false?false:
+      group.unknown || bytes===null || execution===null?null:true,provider);
   }
   const observations=Array.from(byId,([id,entries])=>({id,source:"browser",profile:trace.profile,
     time:trace.time,results:entries.map(e=>e.outcome)}));
