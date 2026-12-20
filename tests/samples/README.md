@@ -44,3 +44,7 @@ Run `node tests/samples/checklist.cjs --platforms` for the Android and Linux Gue
 - **Guest** imports both variants in sequence. Broken results must fail c181, c195, c196 and c206. Android passes stay manual pending physical confirmation. Only the Linux packaging criterion can pass on this evidence. No reports or app binaries are published.
 
 For a later physical Android session see [the USB preflight and manual test procedure](android/physical/README.md). The JVM suite exercises the same Activity without generating device evidence.
+
+## Windows Guest verification
+
+Run the [Windows rehearsal](windows/README.md) first. Use a fresh successful run. Copy just the JSON array following POCKET_WINDOWS= in the job log to a private temporary file. From the repository root with the same server and Node dependencies as above, run `node tests/samples/checklist.cjs --windows /path/to/receipt.json`. This creates an isolated Windows-only Guest project. It checks the actual sample reports in order, including a failed upgrade followed by a passing upgrade. Signing must remain manual. The receipt is for this disposable sample only. The import checks freshness and expected measurements, but it does not authenticate the file or prove it came from a particular machine.

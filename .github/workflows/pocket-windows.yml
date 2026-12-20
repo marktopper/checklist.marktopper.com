@@ -1,0 +1,23 @@
+name: Pocket Windows rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/mdd/checklist-windows-rehearsal]
+    paths:
+      - .github/workflows/pocket-windows.yml
+      - tests/samples/windows/**
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install, launch, upgrade and remove Pocket
+        env:
+          POCKET_RUNNER: ${{ runner.environment }}
+        shell: pwsh
+        run: ./tests/samples/windows/run.ps1
