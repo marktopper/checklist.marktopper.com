@@ -1282,3 +1282,9 @@ dialog::backdrop {
 .publication input[type=checkbox] {width:auto;height:auto}
 
 #view:has(.loading-title) { min-height: 100vh }
+@media (max-width: 760px) {
+  /* Reserve the two-row Guest bar while the account request resolves. */
+  aside:empty { min-height: 132px }
+  header:empty { display: none }
+  #view:has(.loading-title), .creating #view { min-height: calc(100svh - 132px) }
+}
