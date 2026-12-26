@@ -1264,3 +1264,7 @@ dialog::backdrop {
 .published-score { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; overflow-wrap: anywhere }
 .published-score label { display: block; margin-top: 12px }
 .published-score textarea { display: block; margin: 6px 0 0; font: 14px/1.45 monospace; overflow-wrap: anywhere }
+.daily-score { margin-top: 16px }
+.daily-score summary { color: #0648d6; font-weight: 650 }
+.daily-score code { display: block; padding: 12px; background: #eaf2ff; margin: 12px 0; overflow-wrap: anywhere }
+.daily-score [role="status"]:not(:empty) { font-weight: 650; margin-top: 12px }

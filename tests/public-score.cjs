@@ -40,6 +40,12 @@ const csp=fs.readFileSync("deploy/site.conf","utf8").match(/Content-Security-Pol
         published++;
         return route.fulfill({json:{id}});
       }
+      if(path==="/api/v2/scores/"+id+"/schedule"){
+        const {daily}=req.postDataJSON();
+        assert.equal(req.headers().authorization,"Bearer "+key);
+        assert.deepEqual(req.postDataJSON(),{url,daily,publish:daily});
+        return route.fulfill({json:{daily,next:time+86400}});
+      }
       if(path==="/api/v2/scores/"+id){
         assert.equal(req.method(),"DELETE");
         assert.equal(req.headers().authorization,"Bearer "+key);
@@ -69,6 +75,13 @@ const csp=fs.readFileSync("deploy/site.conf","utf8").match(/Content-Security-Pol
     await click("Settings");
     await click("Data & privacy");
     assert.equal(await field.inputValue(),text);
+    await page.locator(".daily-score summary").first().click();
+    await page.getByText("X-Checklist-Rescan: daily="+id).first().waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await click("Enable daily rescans");
+    await page.getByText(/Next scan due/).waitFor();
+    await click("Stop rescans");
+    await page.getByText(/Stopped. A read/).waitFor();
     await click("Remove public score");
     await page.getByText("Public score removed.",{exact:true}).waitFor();
     await click("Live scan");

@@ -1821,6 +1821,14 @@ const publicScores = (() => {
     return `<div class="published-score"><strong>${esc(r.url)}</strong>
       <p><a href="${esc(page)}" target="_blank" rel="noopener noreferrer">Verify public score ↗</a></p>
       <label>README Markdown<textarea readonly onclick="this.select()">${esc(markdown)}</textarea></label>
+      <details class="daily-score"><summary>Daily rescans</summary>
+        <p>As site owner, add this response header to the exact page. Run a new scan, update the public score, then enable within one hour.</p>
+        <code>X-Checklist-Rescan: daily=${r.id}</code>
+        <p>We check robots.txt and this page once a day and publish the new totals. A failed scan or missing header pauses updates. Check the verification page for the current schedule.</p>
+        <button onclick="publicScores.schedule(this,'${r.id}',true)">Enable daily rescans</button>
+        <button onclick="publicScores.schedule(this,'${r.id}',false)">Stop rescans</button>
+        <p role="status"></p>
+      </details>
       <button onclick="publicScores.copy(this)">Copy badge</button>
       <button class="danger" onclick="publicScores.remove(this,'${r.id}')">Remove public score</button></div>`;
   }
@@ -1871,6 +1879,27 @@ const publicScores = (() => {
       notify("Publication unconfirmed. Check the public link or retry after a fresh scan. Browser storage must be available.");
     } finally { button.disabled=false; }
   }
+  async function schedule(button,id,daily) {
+    const record = saved().find(entry=>entry.id===id);
+    if (!record) return;
+    if (daily && !confirm("I control this page and authorize daily reads of robots.txt and the exact HTTPS page, with automatic publication of the score until stopped.\n\n"+record.url)) return;
+    const box = button.closest(".daily-score");
+    const status = box.querySelector('[role="status"]');
+    const lock = value => box.querySelectorAll("button").forEach(el=>el.disabled=value);
+    lock(true);
+    status.textContent = "Updating schedule…";
+    try {
+      const result = await api("/api/v2/scores/"+id+"/schedule",{
+        method:"POST", headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+record.key},
+        body:JSON.stringify({url:record.url,daily,publish:daily})
+      });
+      status.textContent = result.daily ? "Next scan due "+new Date(result.next*1000).toLocaleString() :
+        "Stopped. A read already in progress may finish. It will not update this badge.";
+    } catch (error) {
+      status.textContent = error.code===422 ? "Add the header, rescan, and update the public score before enabling." :
+        "Schedule change unconfirmed. Check the verification page and retry.";
+    } finally {lock(false)}
+  }
   async function remove(button,id) {
     const r=saved().find(entry=>entry.id===id);
     if (!r || !confirm("Remove the public page and badge for "+r.url+"? Cached copies may remain.")) return;
@@ -1898,7 +1927,7 @@ const publicScores = (() => {
     try {await navigator.clipboard.writeText(field.value);notify("Badge copied.");}
     catch {field.focus();field.select();notify("Copy the selected Markdown.");}
   }
-  return {remember,panel,management,publish,remove,copy};
+  return {remember,panel,management,publish,remove,copy,schedule};
 })();
 function scanReadiness() {
   const report = state.websiteReport;

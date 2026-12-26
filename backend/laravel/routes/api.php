@@ -20,3 +20,4 @@ Route::prefix('cloud')->middleware(EncryptCookies::class)->group(function (): vo
 
 Route::post('/v2/scans/{scan}/publish', [PublicScoreController::class, 'publish'])->middleware('throttle:scan-poll');
 Route::delete('/v2/scores/{id}', [PublicScoreController::class, 'remove'])->where('id', '[a-f0-9]{64}')->middleware('throttle:scan-cancel');
+Route::post('/v2/scores/{id}/schedule', [PublicScoreController::class, 'schedule'])->where('id', '[a-f0-9]{64}')->middleware('throttle:scan-cancel');

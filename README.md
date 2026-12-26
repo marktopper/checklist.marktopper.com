@@ -1,6 +1,15 @@
 # Release checklist
 
+[![Checklist website scan](https://checklist.dots.to/badges/4ad453a70b4e39dc0d154cd62fe4c1d191d89bfda0e9da64dd664f4f2896664d.svg)](https://checklist.dots.to/scores/4ad453a70b4e39dc0d154cd62fe4c1d191d89bfda0e9da64dd664f4f2896664d)
+
 A practical, reusable checklist for releasing websites and desktop, mobile, and tablet apps to production. It covers the shared release work first, then platform-specific checks.
+
+## Keep a website badge current
+
+1. Scan a permitted public page on [Checklist](https://checklist.dots.to/) and choose **Publish verified score**. Copy its README Markdown.
+2. As the site owner, add the exact **X-Checklist-Rescan** response header shown alongside your badge to that page only. The badge ID is public. Never put a management key in a header on your website.
+3. Run a fresh scan, update the public score and choose **Enable daily rescans** within one hour. Confirm the URL and recurring publication. A badge view never starts a scan.
+4. Use **Stop rescans** under Settings → Data & privacy to stop immediately. Removing the header stops subsequent scans after the next check. A failed scan pauses updates. Restore the header, scan, republish and enable again to resume. Image caches may lag.
 
 ## Interactive release planner
 

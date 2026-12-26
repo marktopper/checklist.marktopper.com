@@ -331,6 +331,17 @@ async fn inspect_page(page: &Url, progress: &mut Progress<'_>) -> Result<(), Sca
     ));
     checks.push(check("response_time", "Page response time", if response_time <= 1500 { "pass" } else { "warning" },
         format!("Page headers arrived in {response_time} ms including DNS. Compare to the 1500 ms project default and verify with a performance trace. This timing is separate from Core Web Vitals."), Some(format!("{response_time} ms")), Some("https://web.dev/articles/vitals")));
+    if let Some(id) = daily_badge(&headers).filter(|_| is_html) {
+        checks.push(check(
+            "daily_rescan",
+            "Daily badge authorization",
+            "manual",
+            "The page permits daily updates for one badge. Separate publisher consent is required."
+                .into(),
+            Some(id.to_owned()),
+            None,
+        ));
+    }
     progress.batch("headers", &checks).await?;
     let metadata = if is_html {
         let (body, cut) = read_bounded(response).await?;
@@ -377,6 +388,17 @@ fn check(
         evidence,
         guide_url,
     }
+}
+
+fn daily_badge(headers: &HeaderMap) -> Option<&str> {
+    let mut values = headers.get_all("x-checklist-rescan").iter();
+    let id = values.next()?.to_str().ok()?.strip_prefix("daily=")?;
+    (values.next().is_none()
+        && id.len() == 64
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+    .then_some(id)
 }
 
 fn header_check(
@@ -493,6 +515,26 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_single_daily_authorization() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(daily_badge(&headers), None);
+        let id = "a".repeat(64);
+        for bad in [
+            "daily=abc",
+            &format!("weekly={id}"),
+            &format!("daily={id}x"),
+        ] {
+            headers.insert("x-checklist-rescan", bad.parse().unwrap());
+            assert_eq!(daily_badge(&headers), None);
+        }
+        let value = format!("daily={id}");
+        headers.insert("x-checklist-rescan", value.parse().unwrap());
+        assert_eq!(daily_badge(&headers), Some(id.as_str()));
+        headers.append("x-checklist-rescan", value.parse().unwrap());
+        assert_eq!(daily_badge(&headers), None);
+    }
 
     #[test]
     fn accepts_only_canonical_https() {

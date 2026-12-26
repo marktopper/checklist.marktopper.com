@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\WebsiteScan;
+use App\ScoreRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -47,7 +49,7 @@ class PublicScoreTest extends TestCase
     public function test_pruning_only_removes_expired_publication_markers(): void
     {
         config(['cache.default' => 'database']);
-        foreach (['publication:old', 'revoked:old', 'unrelated'] as $key) {
+        foreach (['daily-host:old', 'publication:old', 'revoked:old', 'unrelated'] as $key) {
             Cache::put($key, true, 60);
         }
         Cache::put('revoked:active', true, 7200);
@@ -117,5 +119,138 @@ class PublicScoreTest extends TestCase
         }
         $scan->update(['results' => $original, 'expires_at' => now()->subMinute()]);
         $this->postJson($endpoint, $body, $headers)->assertGone();
+    }
+
+    public function test_schedule_requires_consent_and_renews_only_with_matching_page_header(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.website_auditor.url' => 'http://auditor.test']);
+        $time = now()->timestamp - 2;
+        $key = bin2hex(random_bytes(32));
+        $scan = $this->fixture($time);
+        $id = hash('sha256', $key."\n".$scan->url);
+        $endpoint = '/api/v2/scores/'.$id.'/schedule';
+        $auth = ['Authorization' => 'Bearer '.$key];
+        $body = ['url' => $scan->url, 'publish' => true, 'daily' => true];
+        $publish = fn ($s) => $this->postJson('/api/v2/scans/'.$s->id.'/publish', ['time' => $s->results['checked_at_unix']] + $body, ['Authorization' => 'Bearer secret', 'X-Publication-Key' => $key])->assertOk();
+        $publish($scan);
+        $this->postJson($endpoint, $body, $auth)->assertStatus(422);
+        $scan = $this->fixture($time + 1);
+        $report = $scan->results;
+        $proof = ['key' => 'daily_rescan', 'status' => 'manual', 'evidence' => $id, 'label' => 'Proof', 'details' => 'Fixture'];
+        $report['checks'][] = $proof;
+        $scan->update(['results' => $report]);
+        $publish($scan);
+        $page = '/scores/'.$id;
+        $this->get($page)->assertDontSee('Daily updates enabled');
+        $this->postJson($endpoint, $body, ['Authorization' => 'Bearer '.str_repeat('a', 64)])->assertForbidden();
+        $this->postJson($endpoint, ['publish' => false] + $body, $auth)->assertStatus(422);
+        $this->postJson($endpoint, $body, $auth)->assertOk()->assertJsonPath('daily', true);
+        $this->postJson($endpoint, ['daily' => false], $auth)->assertOk()->assertJsonPath('daily', false);
+        $this->postJson($endpoint, $body, $auth)->assertOk();
+        $this->artisan('scores:refresh')->assertSuccessful();
+        Http::assertNothingSent();
+        $sequence = Http::fakeSequence('http://auditor.test/v2/scan');
+        foreach ([true, false] as $allowed) {
+            $this->travel(25)->hours();
+            $check = fn ($key) => ['key' => $key, 'label' => 'Test', 'details' => 'Fixture', 'status' => 'pass'];
+            foreach (['robots', 'page'] as $step) {
+                $events = [['stage' => $step]];
+                if ($step === 'robots') {
+                    $events[] = ['stage' => 'policy', 'checks' => [$check('c015')]];
+                } else {
+                    $events[] = ['stage' => 'headers', 'checks' => $allowed ? [$check('https'), $proof] : [$check('https')]];
+                    $events[] = ['stage' => 'html', 'checks' => [$check('title')]];
+                }
+                $events[] = ['stage' => 'done', 'checked_at_unix' => now()->timestamp, 'duration_ms' => 1, 'count' => $step === 'robots' ? 1 : ($allowed ? 3 : 2)];
+                $stream = '';
+                foreach ($events as $i => $event) {
+                    $stream .= json_encode(['version' => 2, 'seq' => $i + 1] + $event)."\n";
+                }
+                $sequence->push($stream);
+            }
+            $this->artisan('scores:refresh')->assertSuccessful();
+            $result = $this->get($page)->assertOk()->assertSee('100%');
+            if ($allowed) {
+                $result->assertSee('Daily updates enabled');
+            } else {
+                $result->assertDontSee('Daily updates enabled');
+            }
+        }
+        $this->travel(25)->hours();
+        $this->artisan('scores:refresh')->assertSuccessful();
+        Http::assertSentCount(4);
+    }
+
+    public function test_stop_or_delete_during_robots_prevents_page_request(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.website_auditor.url' => 'http://auditor.test']);
+        $url = 'https://sample.example/about';
+        $key = bin2hex(random_bytes(32));
+        $id = hash('sha256', $key."\n".$url);
+        $auth = ['Authorization' => 'Bearer '.$key];
+        $api = '/api/v2/scores/'.$id;
+        File::ensureDirectoryExists(dirname(ScoreRecord::path($id)));
+        $delete = false;
+        Http::fake(function () use (&$delete, $api, $auth, $url) {
+            if ($delete) {
+                $this->deleteJson($api, ['url' => $url], $auth)->assertOk();
+            } else {
+                $this->postJson($api.'/schedule', ['daily' => false], $auth)->assertOk();
+            }
+
+            return Http::response('{"version":2,"seq":1,"stage":"robots"}'."\n"
+                .'{"version":2,"seq":2,"stage":"policy","checks":[{"key":"c015","label":"Policy","details":"Fixture","status":"pass"}]}'."\n"
+                .'{"version":2,"seq":3,"stage":"done","duration_ms":1,"checked_at_unix":1,"count":1}'."\n");
+        });
+        foreach ([false, true] as $delete) {
+            $this->travel(2)->minutes();
+            ScoreRecord::save($id, ['url' => $url, 'authorized' => true, 'next' => now()->timestamp, 'time' => now()->timestamp - 86400, 'passed' => 1, 'total' => 2, 'excluded' => 0]);
+            $this->artisan('scores:refresh')->assertSuccessful();
+            $this->assertSame($delete ? 2 : 1, WebsiteScan::where('status', 'cancelled')->count());
+            if ($delete) {
+                $this->get('/scores/'.$id)->assertNotFound();
+            } else {
+                $this->get('/scores/'.$id)->assertSee('50%')->assertDontSee('Daily updates enabled');
+            }
+        }
+        Http::assertSentCount(2);
+    }
+
+    public function test_interruption_is_visible_without_replaying_reads(): void
+    {
+        Http::preventStrayRequests();
+        $id = str_repeat('a', 64);
+        File::ensureDirectoryExists(dirname(ScoreRecord::path($id)));
+        ScoreRecord::save($id, ['url' => 'https://sample.example/', 'authorized' => true, 'running' => (string) Str::uuid(),
+            'started' => now()->timestamp, 'time' => now()->timestamp - 86400, 'passed' => 1, 'total' => 2, 'excluded' => 0]);
+        $this->get('/scores/'.$id)->assertSee('Daily refresh pending');
+        $this->travel(2)->minutes();
+        $this->artisan('scores:refresh')->assertSuccessful();
+        $this->get('/scores/'.$id)->assertSee('Daily updates paused')->assertSee('50%');
+        Http::assertNothingSent();
+    }
+
+    public function test_republish_preserves_live_refresh_only(): void
+    {
+        Http::preventStrayRequests();
+        File::ensureDirectoryExists(dirname(ScoreRecord::path('')));
+        foreach ([0, 120] as $age) {
+            $scan = $this->fixture(now()->timestamp);
+            $key = bin2hex(random_bytes(32));
+            $id = hash('sha256', $key."\n".$scan->url);
+            $report = $scan->results;
+            $report['checks'][] = ['key' => 'daily_rescan', 'status' => 'manual', 'evidence' => $id];
+            $scan->update(['results' => $report]);
+            ScoreRecord::save($id, ['url' => $scan->url, 'authorized' => true, 'running' => (string) Str::uuid(),
+                'started' => now()->timestamp - $age, 'time' => now()->timestamp - 86400, 'passed' => 1, 'total' => 2, 'excluded' => 0]);
+            $this->postJson('/api/v2/scans/'.$scan->id.'/publish', ['time' => $report['checked_at_unix'], 'url' => $scan->url, 'publish' => true],
+                ['Authorization' => 'Bearer secret', 'X-Publication-Key' => $key])->assertOk();
+            $record = File::json(ScoreRecord::path($id));
+            $this->assertSame($age === 0, isset($record['next']));
+            $this->assertArrayNotHasKey('running', $record);
+        }
+        Http::assertNothingSent();
     }
 }
