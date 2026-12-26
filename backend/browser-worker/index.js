@@ -23,21 +23,29 @@ export default {
     const auth=request.headers.get("authorization") || "";
     const bytes=Number(request.headers.get("content-length"));
     if(!/^Bearer [a-f0-9]{64}$/.test(auth) || !(bytes>0 && bytes<4500000)) return stop(403);
-    let browser, timer;
+    let browser, timer, stage="digest";
     try {
       const body=await request.arrayBuffer();
       const digest=Buffer.from(await crypto.subtle.digest("SHA-256",body)).toString("hex");
-      const response=await fetch(claim,{method:"POST",redirect:"error",headers:{
+      stage="claim";
+      const response=await fetch(claim,{method:"POST",redirect:"manual",headers:{
         Authorization:auth,"Content-Type":"application/json","Accept":"application/json"
       },body:JSON.stringify({digest})});
       if(!response.ok || (await response.json()).approved!==true) return stop(403);
+      stage="parse";
       const snapshot=JSON.parse(new TextDecoder().decode(body));
       if(!await ready(env.BROWSER))return stop(503);
+      stage="launch";
       browser=await launch(env.BROWSER,{keep_alive:10000,guardrails:{allowedDomains:[]},recording:false});
+      stage="render";
       const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),18000)});
       const rows=await Promise.race([render(browser,snapshot,axe),deadline]);
       return Response.json({rows},{headers:{"Cache-Control":"no-store"}});
-    } catch {
+    } catch (error) {
+      // Only fixed classifications. Browser errors may include page content.
+      const message=String(error?.message||"");
+      const reason=["Incomplete snapshot","Timeout","Unable to create new browser","not a function","not defined","Target closed","Unexpected token","Protocol error","not supported","WebSocket","net::"].find(label=>message.includes(label))||"other";
+      console.warn("Stage-"+stage+"-"+reason);
       return stop(422);
     } finally {
       clearTimeout(timer);
