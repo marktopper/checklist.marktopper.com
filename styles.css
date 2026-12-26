@@ -103,8 +103,10 @@ aside {
   height: 3vw;
   border-radius: 10px;
   font-size: 1.7vw;
-  letter-spacing: -0.45em;
-  padding-right: 0.45em;
+}
+.brand b svg {
+  width: 1.167em;
+  height: 1em;
 }
 .profile b {
   border-radius: 50%;
@@ -334,7 +336,7 @@ footer button {
   display: grid;
   place-items: center;
 }
-.tiles svg {
+.tiles span > svg {
   stroke-width: 1;
   fill: #e2eeff;
   width: 6vw;
@@ -342,10 +344,10 @@ footer button {
   min-width: 48px;
   min-height: 48px;
 }
-.tiles em {
-  position: absolute;
-  color: #49b620;
-  font-size: 0.6em;
+.tiles em svg {
+  display: block;
+  width: 1.21em;
+  height: 1lh;
 }
 .field {
   display: grid;
@@ -749,6 +751,7 @@ dialog::backdrop {
   position: absolute;
 }
 .tiles em {
+  position: absolute;
   background: #397c15;
   color: white;
   border-radius: 20px 20px 0 0;
@@ -1098,7 +1101,7 @@ dialog::backdrop {
     padding-top: 4px;
   }
   .tiles label:has(:checked) { background: #eff5ff; color: #0648d6 }
-  .tiles svg { min-width: 0; min-height: 0; width: 36px; height: 36px; stroke-width: 1.25 }
+  .tiles span > svg { min-width: 0; min-height: 0; width: 36px; height: 36px; stroke-width: 1.25 }
   .tiles input { margin: 0; top: 3px; right: 3px; font-size: 10px; z-index: 1 }
   .tiles em { font-size: 6px; padding: 1px 3px }
   .field { grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 12px 0; font-size: 13px }
@@ -1191,7 +1194,7 @@ dialog::backdrop {
   .tabs button { font-size: 13px; padding: 7px }
   .tiles { gap: 4px }
   .tiles label { font-size: 10px; min-height: 82px }
-  .tiles svg { width: 31px; height: 31px }
+  .tiles span > svg { width: 31px; height: 31px }
   .release-form #f-owner, .release-form #f-date { grid-column: 1/-1 }
   .work .filters input, .work .filters select { grid-column: 1/-1 }
 }

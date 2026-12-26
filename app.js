@@ -1235,7 +1235,7 @@ function renderShell() {
   const help = `<button aria-label="Help" data-click="help">${icon("circle-help")}</button>`;
   document.body.classList.toggle("creating", page === 4);
   $("aside").innerHTML =
-    `<div class="brand"><b aria-hidden="true">✓✓</b>Checklist</div>
+    `<div class="brand"><b aria-hidden="true"><svg viewBox="0 0 28 24" fill="currentColor" focusable="false"><path d="M3 13l5-2 1 3L17 2h5L8 22zM11 13l4-1 1 2L24 2h4L15 22z"/></svg></b>Checklist</div>
     <div class="picker ${projects.length ? "" : "empty"}">${icon("orbit", 28)}<select aria-label="Project" data-change="project">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div>
     <div class="phone-action">${page === 4 ? help : `<button aria-label="New release" data-click="go" data-arg="4">${icon("plus")}</button>`}</div>
     <nav aria-label="Release">
@@ -1321,7 +1321,7 @@ function setup(edit) {
   )
     .map(
       ([k, t], i) =>
-        `<label><input type="checkbox" name="platform" value="${k}" data-change="syncTypes" ${d.platforms.includes(k) ? "checked" : ""}><span aria-hidden="true">${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
+        `<label><input type="checkbox" name="platform" value="${k}" data-change="syncTypes" ${d.platforms.includes(k) ? "checked" : ""}><span aria-hidden="true">${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? '<em><svg viewBox="0 0 12 14" fill="currentColor" focusable="false"><circle cx="3" cy="7" r="2.3"/><circle cx="9" cy="7" r="2.3"/></svg></em>' : ""}</span>${t}</label>`,
     )
     .join("")}</div>
  <div class="split"><section><h2>Release details</h2>${[
