@@ -1662,7 +1662,7 @@ function settings() {
               `<label class="pref"><span><b>${l}</b><p>${h}</p></span><input type="checkbox" id="${k}" ${(state[k] ?? ["auto", "reports", "expand"].includes(k)) ? "checked" : ""}></label>`,
           )
           .join("")}</section>
-${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>` : "<p>Scans inspect one public page. Avoid private and signed URLs. Server results expire after one hour. Local copies stay on this device.</p>"}</div>
+${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>${publicScores.management()}` : "<p>Scans inspect one public page. Avoid private and signed URLs. Server results expire after one hour. Local copies stay on this device.</p>"}</div>
 <section class="device"><h2>Saved on this device</h2>${icon("laptop", 108)}<p>${icon("orbit")}${esc(project.name)}</p><p>${icon("globe")}${state.platforms.map((t) => types[t]).join(", ")}</p><p>${icon("tag")}${esc(state.fields.version)}</p><p>${icon("clock")}${dirty.has(project.id) ? "Unsaved changes" : esc(new Date(project.updatedAt).toLocaleString())}</p><p class="warn">Clearing site data removes your saved projects from this browser.</p></section></div><footer><button class="primary" onclick="saveSettings()">Save changes</button></footer>`)
   );
 }
@@ -1785,6 +1785,121 @@ function comparison(report, previous = report?.previous) {
   }).join("");
   return `<details class="comparison"><summary>Previous ${previous.partial ? "partial " : ""}scan · ${esc(previous.build || "Unspecified build")} · ${esc(time)}</summary>${changes || "<p>No change in previously recorded statuses.</p>"}</details>`;
 }
+// Publication keys stay on this browser, separate from project exports and sync.
+const publicScores = (() => {
+  const store = () => PROJECTS_KEY + ":public-score:";
+  const ticket = id => PROJECTS_KEY + ":publish:" + id;
+  function saved() {
+    try {
+      return Object.keys(localStorage).filter(k=>k.startsWith(store()))
+        .map(k=>JSON.parse(localStorage.getItem(k))).filter(r =>
+        /^[a-f0-9]{64}$/.test(r.id) && /^[a-f0-9]{64}$/.test(r.key) && valid(r.url));
+    } catch { return []; }
+  }
+  function remember(p, job, report) {
+    try {
+      sessionStorage.setItem(ticket(p.id), JSON.stringify({
+        id:job.id, token:job.token, time:report.checked_at_unix, url:report.requested_url,
+        expires:job.startedAt+3600000
+      }));
+    } catch {}
+  }
+  function receipt() {
+    try {
+      const t = JSON.parse(sessionStorage.getItem(ticket(project.id)));
+      if (t && samePageTarget(t.url,state.websiteUrl) && t.time === state.websiteReport?.checked_at_unix &&
+        t.expires > Date.now() && scanReadiness()) return t;
+    } catch {}
+    return null;
+  }
+  function links(r) {
+    if (r.pending) return `<div class="published-score"><strong>${esc(r.url)}</strong>
+      <p>Publication unconfirmed. <a href="/scores/${r.id}" target="_blank" rel="noopener noreferrer">Check public link ↗</a></p>
+      <button onclick="publicScores.remove(this,'${r.id}')">Remove public score</button></div>`;
+    const page = location.origin + "/scores/" + r.id;
+    const markdown = "[![Website scan](" + location.origin + "/badges/" + r.id + ".svg)](" + page + ")";
+    return `<div class="published-score"><strong>${esc(r.url)}</strong>
+      <p><a href="${esc(page)}" target="_blank" rel="noopener noreferrer">Verify public score ↗</a></p>
+      <label>README Markdown<textarea readonly onclick="this.select()">${esc(markdown)}</textarea></label>
+      <button onclick="publicScores.copy(this)">Copy badge</button>
+      <button class="danger" onclick="publicScores.remove(this,'${r.id}')">Remove public score</button></div>`;
+  }
+  function panel() {
+    if (location.protocol === "file:") return "";
+    const prior = saved().find(r=>samePageTarget(r.url,state.websiteUrl));
+    return `<div class="publication"><h3>Verified README badge</h3>
+      <p>Publish the exact page URL, scan time and totals. Anyone with the link can see them. Republish here after a new scan to update the same badge. Keep this browser’s data to manage it.</p>
+      ${receipt()? `<button onclick="publicScores.publish(this)">${prior?"Update public score":"Publish verified score"}</button>`
+        : "<p>Run a new scan and publish from this tab within one hour.</p>"}
+      ${prior?links(prior):""}</div>`;
+  }
+  function management() {
+    const list = saved();
+    return list.length ? '<section><h2>Public scores</h2><p>Remove unwanted links before clearing browser data. Cached copies may remain.</p>'+list.map(links).join("")+'</section>' : "";
+  }
+  async function publish(button) {
+    const t = receipt();
+    if (!t) return notify("Run a fresh website scan in this tab.");
+    if (!confirm("Publish this exact URL, UTC scan time and score counts to anyone with the link?\n\n"+t.url+"\n\nThis replaces any score published here for this URL. It stays public until removed. Keep this browser’s data to manage it.")) return;
+    button.disabled = true;
+    const bucket = store();
+    try {
+      let r = saved().find(r=>r.url===t.url);
+      if (!r) {
+        const hex = buffer => Array.from(new Uint8Array(buffer),n=>n.toString(16).padStart(2,"0")).join("");
+        const key = hex(crypto.getRandomValues(new Uint8Array(32)));
+        const id = hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key+"\n"+t.url)));
+        r = saved().find(entry=>entry.url===t.url) || {url:t.url,key,id,pending:true};
+      }
+      if (!button.isConnected || bucket!==store()) return;
+      // Save removal capability before submitting, even if the response is lost.
+      localStorage.setItem(bucket+r.id,JSON.stringify(r));
+      const result = await api("/api/v2/scans/"+encodeURIComponent(t.id)+"/publish",{
+        method:"POST", headers:{Accept:"application/json","Content-Type":"application/json",
+          Authorization:"Bearer "+t.token,"X-Publication-Key":r.key},
+        body:JSON.stringify({publish:true,url:t.url,time:t.time})
+      });
+      if (result.id!==r.id) throw Error();
+      if (store()!==bucket || !localStorage.getItem(bucket+r.id)) return;
+      if (r.pending) localStorage.setItem(bucket+r.id,JSON.stringify({...r,pending:false}));
+      if (button.isConnected && store()===bucket) {
+        button.closest(".publication").outerHTML=panel();
+        notify("Published. The README badge links to your verified result.");
+      }
+    } catch {
+      if (button.isConnected && store()===bucket) button.closest(".publication").outerHTML=panel();
+      notify("Publication unconfirmed. Check the public link or retry after a fresh scan. Browser storage must be available.");
+    } finally { button.disabled=false; }
+  }
+  async function remove(button,id) {
+    const r=saved().find(entry=>entry.id===id);
+    if (!r || !confirm("Remove the public page and badge for "+r.url+"? Cached copies may remain.")) return;
+    const bucket=store();
+    button.disabled=true;
+    try {
+      const result = await api("/api/v2/scores/"+id,{method:"DELETE",
+        headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+r.key},
+        body:JSON.stringify({url:r.url})});
+      if (result.removed!==true) throw Error();
+      if (store()!==bucket) return;
+      localStorage.removeItem(bucket+id);
+      button.closest(".published-score")?.remove();
+      for (const p of projects) {
+        if (samePageTarget(p.data.websiteUrl,r.url)) sessionStorage.removeItem(ticket(p.id));
+      }
+      if (page===2 && samePageTarget(state.websiteUrl,r.url) && $(".publication"))
+        $(".publication").outerHTML=panel();
+      notify("Public score removed.");
+    } catch { notify("Removal unconfirmed. Try again."); }
+    finally {button.disabled=false;}
+  }
+  async function copy(button) {
+    const field=button.closest(".published-score").querySelector("textarea");
+    try {await navigator.clipboard.writeText(field.value);notify("Badge copied.");}
+    catch {field.focus();field.select();notify("Copy the selected Markdown.");}
+  }
+  return {remember,panel,management,publish,remove,copy};
+})();
 function scanReadiness() {
   const report = state.websiteReport;
   if (!web() || state.websiteScan || state.websiteAttempt || !report || report.partial ||
@@ -1827,6 +1942,7 @@ function scanSummary(report) {
     ${top ? `<h2>Prioritized fixes</h2><p>Page errors and blockers come first, followed by core page and browser checks. Select a fix to see the finding.</p>
     <ol>${top}</ol>${fixes.length>3 ? `<button onclick="filter='Attention';render();document.getElementById('findings').scrollIntoView()">View all ${fixes.length} issues</button>` : ""}` :
     "<p>No automated warnings or failures. Review the remaining checks before release.</p>"}
+    ${score ? publicScores.panel() : ""}
   </section>`;
 }
 function showFinding(index) {
@@ -2132,6 +2248,7 @@ async function resume(p) {
         report.activity = run.log;
         d.websiteAttempt = null;
         d.websiteReport = report;
+        publicScores.remember(p,job,report);
         d.websiteScan = null;
         runs.delete(p.id);
         persist(p);

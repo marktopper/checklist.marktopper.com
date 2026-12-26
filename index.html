@@ -5,8 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Checklist — Release planner for websites and apps</title>
     <meta name="description" content="Plan a release, choose your platforms and track manual and automated checks. Scan a public website and export your release checklist." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Checklist — Plan your next release" />
+    <meta property="og:description" content="Scan a website or build a release checklist for desktop, mobile and tablet apps." />
+    <meta property="og:url" content="https://checklist.dots.to/" />
+    <meta property="og:image" content="https://checklist.dots.to/preview.png" />
+    <meta property="og:image:alt" content="Checklist — Plan your next release" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Checklist — Plan your next release" />
+    <meta name="twitter:description" content="Scan a website or build a release checklist for desktop, mobile and tablet apps." />
+    <meta name="twitter:image" content="https://checklist.dots.to/preview.png" />
     <link rel="canonical" href="https://checklist.dots.to/" />
-    <link rel="stylesheet" href="styles.css?v=eaad62c551" />
+    <link rel="stylesheet" href="styles.css?v=70c4da873b" />
     <script defer src="readiness/catalogue.js?v=2b4d59c15b"></script>
     <script defer src="readiness/contracts.js?v=3b311fff86"></script>
     <script defer src="readiness/register.js?v=4d7d5ecee3"></script>
@@ -20,7 +30,7 @@
     <script defer src="readiness/evidence.js?v=ef845778eb"></script>
     <script defer src="readiness/cards.js?v=25f194b8f6"></script>
     <script defer src="sync.js?v=90de86d776"></script>
-    <script defer src="app.js?v=5405243e83"></script>
+    <script defer src="app.js?v=c193fa1b5d"></script>
   </head>
   <body>
     <aside></aside>
@@ -29,7 +39,7 @@
       <div id="view"><h1>Checklist release planner</h1></div>
       <footer style="padding: 20px 4vw"><a href="https://checklist.dots.to/privacy.html" style="color:inherit">Privacy policy</a></footer>
     </main>
-    <input id="import" type="file" accept=".json" hidden />
+    <input aria-label="Import a Checklist project" id="import" type="file" accept=".json" hidden />
     <div id="notice" role="status"></div>
     <dialog>
       <h2>Using Checklist</h2>
@@ -45,6 +55,6 @@
       </p>
       <button onclick="this.closest('dialog').close()">Close</button>
     </dialog>
-    <dialog id="sync" aria-labelledby="sync-title"></dialog>
+    <dialog id="sync" aria-labelledby="sync-title"><h2 id="sync-title">Account sync</h2></dialog>
   </body>
 </html>

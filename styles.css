@@ -1257,3 +1257,10 @@ dialog::backdrop {
   .scan-grade button { grid-column: 1/-1; width: 100% }
   #findings summary { display: grid; gap: 5px }
 }
+
+.publication { padding: 18px 20px; border-top: 1px solid var(--line); background: #f7faff }
+.publication h3 { margin: 0 }
+.publication button, .published-score button { display: inline-flex; margin: 12px 6px 0 0 }
+.published-score { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; overflow-wrap: anywhere }
+.published-score label { display: block; margin-top: 12px }
+.published-score textarea { display: block; margin: 6px 0 0; font: 14px/1.45 monospace; overflow-wrap: anywhere }

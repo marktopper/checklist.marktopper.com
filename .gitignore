@@ -10,3 +10,4 @@
 /backend/laravel/bootstrap/cache/*.php
 /backend/website-auditor/target/
 .DS_Store
+/backend/laravel/storage/app/public-scores/

@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Controllers\PublicScoreController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, ValidateCsrfToken::class])->group(function (): void {
+    Route::get('/scores/{id}', [PublicScoreController::class, 'page'])->where('id', '[a-f0-9]{64}');
+    Route::get('/badges/{id}.svg', [PublicScoreController::class, 'badge'])->where('id', '[a-f0-9]{64}');
     Route::get('/readiness/{script}.js', fn (string $script) => response()->file(
         base_path('../../readiness/'.$script.'.js'),
         ['Content-Type' => 'text/javascript; charset=utf-8'],

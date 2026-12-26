@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CloudController;
+use App\Http\Controllers\PublicScoreController;
 use App\Http\Controllers\WebsiteScanController;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Route;
@@ -16,3 +17,6 @@ Route::prefix('cloud')->middleware(EncryptCookies::class)->group(function (): vo
     Route::post('/{action}', [CloudController::class, 'handle'])->whereIn('action', ['session', 'login', 'logout', 'load', 'save', 'create-repository']);
     Route::get('/callback/{provider}', [CloudController::class, 'callback'])->whereIn('provider', ['github', 'google']);
 });
+
+Route::post('/v2/scans/{scan}/publish', [PublicScoreController::class, 'publish'])->middleware('throttle:scan-poll');
+Route::delete('/v2/scores/{id}', [PublicScoreController::class, 'remove'])->where('id', '[a-f0-9]{64}')->middleware('throttle:scan-cancel');
