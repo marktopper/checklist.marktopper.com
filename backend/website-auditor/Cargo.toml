@@ -14,3 +14,4 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time",
 url = "2"
 robotstxt = "0.3.0"
 scraper = "0.29.0"
+base64 = "0.23.1"

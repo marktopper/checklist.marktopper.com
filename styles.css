@@ -1288,3 +1288,14 @@ dialog::backdrop {
   header:empty { display: none }
   #view:has(.loading-title), .creating #view { min-height: calc(100svh - 132px) }
 }
+
+#hosted-browser {margin:16px 0;padding:18px;border:1px solid #c9d8fa;border-radius:14px;background:#f6f9ff;overflow-wrap:anywhere}
+#hosted-browser > div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#hosted-browser h3 {margin:0;text-transform:none}
+#hosted-browser span {color:#143e95;font-size:13px;font-weight:650}
+#hosted-browser label {display:block;margin:12px 0;font-weight:600;font-size:14px}
+#hosted-browser input, #hosted-browser select {display:block;width:100%;margin-top:5px;max-width:100%}
+#hosted-browser p {line-height:1.55;font-size:14px}
+#hosted-browser p:empty {display:none}
+#hosted-browser summary {display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:14px}
+#hosted-browser details {padding:9px 0;border-top:1px solid #d5deef}

@@ -1822,6 +1822,7 @@ name = "website-auditor"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "futures-util",
  "ipnet",
  "reqwest",

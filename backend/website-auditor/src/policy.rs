@@ -109,11 +109,12 @@ pub fn evaluate(text: &str, page: &Url) -> Result<(bool, String), ScanError> {
                     return Err(ScanError::Refused);
                 }
                 group_has_rules = true;
-                work += value.len() * page.path().len();
+                let target = &page[url::Position::BeforePath..url::Position::AfterQuery];
+                work += value.len() * target.len();
                 if work > 4_000_000 {
                     return Err(ScanError::Refused);
                 }
-                if !value.is_empty() && Pattern::matches(page.path(), value) {
+                if !value.is_empty() && Pattern::matches(target, value) {
                     let matched = (value.len(), key.trim().eq_ignore_ascii_case("allow"));
                     for (slot, active) in winners.iter_mut().zip([global, specific]) {
                         if active {
@@ -201,6 +202,13 @@ mod tests {
             assert!(parse_public_url(s).is_err(), "{s}");
         }
     }
+    #[test]
+    fn versioned_assets_respect_query_specific_directives() {
+        let page = Url::parse("https://example.org/app.js?v=3").unwrap();
+        assert!(!permits("User-agent: *\nDisallow: /app.js?v=3$", &page).unwrap());
+        assert!(permits("User-agent: *\nDisallow: /app.js?v=4$", &page).unwrap());
+    }
+
     #[test]
     fn robots_rules_and_uncertainty() {
         let page = parse_public_url("https://example.org/publish").unwrap();

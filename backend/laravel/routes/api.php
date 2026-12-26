@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\BrowserScanController;
 use App\Http\Controllers\CloudController;
 use App\Http\Controllers\PublicScoreController;
 use App\Http\Controllers\WebsiteScanController;
+use App\Jobs\RunBrowserScan;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Route;
 
@@ -21,3 +23,7 @@ Route::prefix('cloud')->middleware(EncryptCookies::class)->group(function (): vo
 Route::post('/v2/scans/{scan}/publish', [PublicScoreController::class, 'publish'])->middleware('throttle:scan-poll');
 Route::delete('/v2/scores/{id}', [PublicScoreController::class, 'remove'])->where('id', '[a-f0-9]{64}')->middleware('throttle:scan-cancel');
 Route::post('/v2/scores/{id}/schedule', [PublicScoreController::class, 'schedule'])->where('id', '[a-f0-9]{64}')->middleware('throttle:scan-cancel');
+
+Route::get('/v2/browser', fn () => response()->json(['enabled' => RunBrowserScan::available()], 200, ['Cache-Control' => 'no-store']));
+Route::post('/v2/scans/{scan}/browser', [BrowserScanController::class, 'store'])->middleware('throttle:scan-create');
+Route::post('/v2/browser/claim', [BrowserScanController::class, 'claim'])->middleware('throttle:30,1');

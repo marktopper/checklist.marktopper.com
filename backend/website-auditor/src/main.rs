@@ -20,6 +20,7 @@ use url::Url;
 const MAX_BODY_BYTES: usize = 512 * 1024;
 mod baseline;
 mod policy;
+mod snapshot;
 mod stream;
 use policy::{check_response, evaluate, media_type, parse_public_url};
 use stream::Progress;
@@ -68,6 +69,7 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/v2/scan", post(scan))
+        .route("/v2/snapshot", post(snapshot::handle))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(address)
         .await

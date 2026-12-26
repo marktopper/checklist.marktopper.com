@@ -1968,7 +1968,7 @@ const publicScores = (() => {
     try {await navigator.clipboard.writeText(field.value);notify("Badge copied.");}
     catch {field.focus();field.select();notify("Copy the selected Markdown.");}
   }
-  return {remember,panel,management,publish,remove,copy,schedule};
+  return {remember,receipt,panel,management,publish,remove,copy,schedule};
 })();
 function scanReadiness() {
   const report = state.websiteReport;
@@ -2013,6 +2013,7 @@ function scanSummary(report) {
     ${top ? `<h2>Prioritized fixes</h2><p>Page errors and blockers come first, followed by core page and browser checks. Select a fix to see the finding.</p>
     <ol>${top}</ol>${fixes.length>3 ? `<button data-click="attention">View all ${fixes.length} issues</button>` : ""}` :
     "<p>No automated warnings or failures. Review the remaining checks before release.</p>"}
+    ${score ? hostedBrowser.panel() : ""}
     ${projectAssessment(report)}
     ${score ? publicScores.panel() : ""}
   </section>`;
@@ -2406,6 +2407,11 @@ function dispatchControl(event, action, arg) {
     case "quickScan": quickScan(this.elements.address.value); break;
     case "createRelease": createRelease(event,arg === "true"); break;
     case "syncTypes": syncTypes(); break;
+    case "hosted-setup": hostedBrowser.setup(); break;
+    case "hosted-resume": hostedBrowser.resume(); break;
+    case "hosted-start": hostedBrowser.start(); break;
+    case "hosted-cancel": hostedBrowser.cancel(); break;
+    case "hosted-save": hostedBrowser.save(); break;
     case "submitScan": submitScan(this.elements.targetUrl); break;
     case "backup": backup(); break;
     case "releaseEvidence-openItem": releaseEvidence.openItem(arg); break;

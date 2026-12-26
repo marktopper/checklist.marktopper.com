@@ -7,6 +7,9 @@ runuser -u www-data -- touch "$DB_DATABASE"
 runuser -u www-data -- php artisan migrate --force
 runuser -u www-data -- website-auditor &
 runuser -u www-data -- php artisan queue:work --sleep=1 --timeout=60 &
+if [ -n "${CHECKLIST_BROWSER_URL:-}" ]; then
+    runuser -u www-data -- php artisan queue:work --queue=browser --sleep=1 --timeout=60 --tries=1 &
+fi
 runuser -u www-data -- php artisan schedule:work &
 apache2-foreground &
 wait -n

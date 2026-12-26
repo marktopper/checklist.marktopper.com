@@ -206,3 +206,7 @@ The pass rate counts passes divided by passes, warnings and failures. Coverage c
 The header baseline requires one year of HSTS, nosniff, a restrictive referrer policy, explicit cache instructions and a restrictive script, object, base and framing policy. Other valid deployments can fall outside this conservative baseline. Metadata checks inspect declarations without fetching social images or verifying search eligibility. Use Settings → Website checks for private intent comparisons and the [rendered build worker](readiness/README.md#rendered-build-worker) for local Playwright and axe observations.
 
 Publishing check names and statuses is optional. Republish with that option cleared to return to aggregate results only. Public scores never include project settings, private observations or the contents of the scanned page.
+
+### Owner browser checks
+
+On an enabled server, run a public website scan and open **Live scan → Set up browser check**. Add the generated response header on the exact page. Choose a phone, tablet or desktop viewport and approve a single offline render by Cloudflare Browser Run. Review results and select **Save to Evidence** to keep counts locally. This optional check never changes the public badge. [Setup and limitations](backend/README.md#optional-owner-browser-worker)
