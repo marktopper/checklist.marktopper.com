@@ -96,6 +96,11 @@ class RunBrowserScan implements ShouldQueue
             if (! $this->write(['stage' => 'rendering', 'profile' => $profile])) {
                 return;
             }
+            if (Http::withoutRedirecting()->timeout(3)->get(config('services.render.url').'/ready')->status() !== 204) {
+                $this->write(['stage' => 'stopped'], 'failed', 'Free browser capacity unavailable. Try later or use local evidence.');
+
+                return;
+            }
             if (! $this->budgetAvailable(true)) {
                 $this->write(['stage' => 'stopped'], 'failed', 'The daily hosted browser allowance is used. Try tomorrow UTC or use local evidence.');
 

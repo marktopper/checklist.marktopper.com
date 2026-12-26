@@ -85,6 +85,9 @@ class BrowserScanTest extends TestCase
 
                 return Http::response([['url' => $this->url, 'body' => 'SECRET SNAPSHOT'.str_repeat('x', 2200000)]]);
             }
+            if (str_ends_with($req->url(), '/ready')) {
+                return Http::response('', 204);
+            }
             $ticket = $req->header('Authorization')[0];
             $this->assertGreaterThan(2100000, strlen($req->body()));
             $digest = hash('sha256', $req->body());
@@ -98,7 +101,17 @@ class BrowserScanTest extends TestCase
         $this->getJson($path, ['Authorization' => 'Bearer '.$job['token']])->assertOk()->assertJsonPath('status', 'completed')->assertJsonCount(12, 'results.rows')->assertDontSee('SECRET');
         $this->postJson('/api/v2/browser/claim', ['digest' => $digest], ['Authorization' => $ticket])->assertNotFound();
         $this->postJson('/api/v2/scans/'.$job['id'].'/publish', ['url' => $this->url, 'publish' => true], ['Authorization' => 'Bearer '.$job['token'], 'X-Publication-Key' => str_repeat('c', 64)])->assertUnprocessable();
+        Http::assertSentCount(3);
+    }
+
+    public function test_unavailable_browser_does_not_consume_a_reservation(): void
+    {
+        Http::fake(['http://auditor.test/v2/snapshot' => Http::response([]), '*/ready' => Http::response('', 503)]);
+        $job = $this->postJson($this->start, $this->body, $this->headers)->assertAccepted()->json();
+        $this->getJson('/api/v1/scans/'.$job['id'], ['Authorization' => 'Bearer '.$job['token']])
+            ->assertJsonPath('status', 'failed')->assertSee('Free browser capacity unavailable');
         Http::assertSentCount(2);
+        $this->assertFileDoesNotExist(storage_path('app/public-scores/.render-budget.json'));
     }
 
     public function test_daily_reservations_fail_closed_before_provider_launch(): void

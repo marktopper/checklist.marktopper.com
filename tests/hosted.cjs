@@ -10,13 +10,21 @@ const file=markup=>({url,mime:"text/html",body:Buffer.from(markup).toString("bas
   const workerSource=require("node:fs").readFileSync(require.resolve("../backend/browser-worker/index.js"),"utf8");
   const entry=workerSource.replace(/^import .*$/gm,"").replace("export default","return");
   let options;
-  const worker=Function("launch","fetch","render","axe",entry)(
+  const free={maxConcurrentSessions:3,usedBrowserTimeSeconds:0,activeSessions:[],allowedBrowserAcquisitions:1};
+  const worker=Function("limits","launch","fetch","render","axe",entry)(
+    async binding=>binding,
     async (_,opts)=>{options=opts;return {close:async()=>{}}},
     async ()=>Response.json({approved:true}),async ()=>[],source);
-  const response=await worker.fetch(new Request("https://worker.example/run",{method:"POST",
-    headers:{authorization:"Bearer "+"a".repeat(64),"content-length":"2"},body:"{}"}),{BROWSER:{}});
+  const run=BROWSER=>worker.fetch(new Request("https://worker.example/run",{method:"POST",
+    headers:{authorization:"Bearer "+"a".repeat(64),"content-length":"2"},body:"{}"}),{BROWSER});
+  for(const change of [{maxConcurrentSessions:200},{allowedBrowserAcquisitions:2},{usedBrowserTimeSeconds:undefined},{usedBrowserTimeSeconds:511},{activeSessions:[{}]},{allowedBrowserAcquisitions:0}]){
+    assert.equal((await run({...free,...change})).status,503);
+    assert.equal(options,undefined);
+  }
+  assert.equal((await run({...free,maxConcurrentSessions:4})).status,200);
+  const response=await run(free);
   assert.equal(response.status,200);
-  assert.deepEqual(options,{guardrails:{allowedDomains:[]},recording:false});
+  assert.deepEqual(options,{keep_alive:10000,guardrails:{allowedDomains:[]},recording:false});
   const {render}=await import("../backend/browser-worker/render.js");
   const browser=await chromium.launch({channel:"chrome",chromiumSandbox:true});
   try {

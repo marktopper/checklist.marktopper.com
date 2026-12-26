@@ -1,12 +1,24 @@
 import { Buffer } from "node:buffer";
-import { launch } from "@cloudflare/playwright";
+import { launch, limits } from "@cloudflare/playwright";
 import axe from "./axe.txt";
 import { render } from "./render.js";
 
 const claim = "https://checklist.dots.to/api/v2/browser/claim";
 const stop = status => new Response(null,{status});
+// The live limits binding reports 4 slots on this account. Never use
+// parallel sessions. Require daily metering and reserve 90 seconds.
+async function ready(binding) {
+  try {
+    const {maxConcurrentSessions,usedBrowserTimeSeconds,activeSessions,allowedBrowserAcquisitions}=await limits(binding);
+    return [3,4].includes(maxConcurrentSessions) && Number.isFinite(usedBrowserTimeSeconds) &&
+      usedBrowserTimeSeconds>=0 && usedBrowserTimeSeconds<=510 &&
+      activeSessions.length===0 && allowedBrowserAcquisitions===1;
+  } catch {return false}
+}
 export default {
   async fetch(request,env) {
+    if(request.method==="GET" && new URL(request.url).pathname==="/ready")
+      return new Response(null,{status:await ready(env.BROWSER)?204:503,headers:{"Cache-Control":"no-store"}});
     if(request.method!=="POST" || new URL(request.url).pathname!=="/run") return stop(404);
     const auth=request.headers.get("authorization") || "";
     const bytes=Number(request.headers.get("content-length"));
@@ -20,7 +32,8 @@ export default {
       },body:JSON.stringify({digest})});
       if(!response.ok || (await response.json()).approved!==true) return stop(403);
       const snapshot=JSON.parse(new TextDecoder().decode(body));
-      browser=await launch(env.BROWSER,{guardrails:{allowedDomains:[]},recording:false});
+      if(!await ready(env.BROWSER))return stop(503);
+      browser=await launch(env.BROWSER,{keep_alive:10000,guardrails:{allowedDomains:[]},recording:false});
       const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Timeout")),18000)});
       const rows=await Promise.race([render(browser,snapshot,axe),deadline]);
       return Response.json({rows},{headers:{"Cache-Control":"no-store"}});
