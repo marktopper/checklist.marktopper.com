@@ -90,13 +90,13 @@ async function exercise(browser) {
   assert.ok(events.includes("DELETE"));
   await click("Retry");
   await page.getByText("Scan report",{exact:true}).waitFor();
-  assert.equal(await page.locator("details:not(.comparison)").count(),41);
+  assert.equal(await page.locator("#findings details").count(),41);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await click("Run scan");
   assert.equal(events.filter(x=>x==="POST").length,2);
   await page.reload();
   await click("Live scan");
-  assert.equal(await page.locator("details:not(.comparison)").count(),41);
+  assert.equal(await page.locator("#findings details").count(),41);
   const compatibility = await page.evaluate(() => {
     const data = normalizeProjectData(state);
     data.websiteReport.checks[0].status = "not_detected";

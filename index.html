@@ -3,6 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Checklist","url":"https://checklist.dots.to/","applicationCategory":"DeveloperApplication","operatingSystem":"Web","description":"Plan and verify releases for websites and apps."}
+    </script>
     <title>Checklist — Release planner for websites and apps</title>
     <meta name="description" content="Plan a release, choose your platforms and track manual and automated checks. Scan a public website and export your release checklist." />
     <meta property="og:type" content="website" />
@@ -16,27 +19,28 @@
     <meta name="twitter:description" content="Scan a website or build a release checklist for desktop, mobile and tablet apps." />
     <meta name="twitter:image" content="https://checklist.dots.to/preview.png" />
     <link rel="canonical" href="https://checklist.dots.to/" />
-    <link rel="stylesheet" href="styles.css?v=20d3d547eb" />
+    <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css?v=7b3230019b" />
     <script defer src="readiness/catalogue.js?v=2b4d59c15b"></script>
     <script defer src="readiness/contracts.js?v=3b311fff86"></script>
     <script defer src="readiness/register.js?v=4d7d5ecee3"></script>
-    <script defer src="readiness/scope.js?v=4144ee4f43"></script>
+    <script defer src="readiness/scope.js?v=168c1e5015"></script>
     <script defer src="readiness/documents.js?v=a8b5833c94"></script>
-    <script defer src="readiness/browser-report.js?v=5688839871"></script>
+    <script defer src="readiness/browser-report.js?v=af5145ef71"></script>
     <script defer src="readiness/rules.js?v=d2372857ac"></script>
-    <script defer src="readiness/recommendations.js?v=c28567f6fb"></script>
+    <script defer src="readiness/recommendations.js?v=9618499396"></script>
     <script defer src="readiness/original.js?v=fff70bedc7"></script>
-    <script defer src="readiness/owner.js?v=86c2960164"></script>
-    <script defer src="readiness/evidence.js?v=ef845778eb"></script>
-    <script defer src="readiness/cards.js?v=25f194b8f6"></script>
-    <script defer src="sync.js?v=90de86d776"></script>
-    <script defer src="app.js?v=01cc5d601f"></script>
+    <script defer src="readiness/owner.js?v=07de4487cc"></script>
+    <script defer src="readiness/evidence.js?v=a897068680"></script>
+    <script defer src="readiness/cards.js?v=06555db09b"></script>
+    <script defer src="sync.js?v=8af1dc51ec"></script>
+    <script defer src="app.js?v=374d046ed7"></script>
   </head>
   <body>
     <aside></aside>
     <main>
       <header></header>
-      <div id="view"><h1>Checklist release planner</h1></div>
+      <div id="view"><h1 class="loading-title">Checklist release planner</h1></div>
       <footer style="padding: 20px 4vw"><a href="https://checklist.dots.to/privacy.html" style="color:inherit">Privacy policy</a></footer>
     </main>
     <input aria-label="Import a Checklist project" id="import" type="file" accept=".json" hidden />
@@ -53,7 +57,7 @@
         confirmations count toward release progress. Use Settings to back up
         your projects.
       </p>
-      <button onclick="this.closest('dialog').close()">Close</button>
+      <button data-click="closeDialog">Close</button>
     </dialog>
     <dialog id="sync" aria-labelledby="sync-title"><h2 id="sync-title">Account sync</h2></dialog>
   </body>

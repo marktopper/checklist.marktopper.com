@@ -389,12 +389,12 @@ footer button {
 .event svg,
 .Passed,
 .steps svg {
-  color: #099750;
+  color: #076f3c;
 }
 .summary p:last-child svg,
 .issue svg,
 .Attention {
-  color: #bb6900;
+  color: #874900;
 }
 .scan {
   margin-bottom: 1.8vw;
@@ -749,7 +749,7 @@ dialog::backdrop {
   position: absolute;
 }
 .tiles em {
-  background: #63b526;
+  background: #397c15;
   color: white;
   border-radius: 20px 20px 0 0;
   padding: 1px 5px;
@@ -1268,3 +1268,17 @@ dialog::backdrop {
 .daily-score summary { color: #0648d6; font-weight: 650 }
 .daily-score code { display: block; padding: 12px; background: #eaf2ff; margin: 12px 0; overflow-wrap: anywhere }
 .daily-score [role="status"]:not(:empty) { font-weight: 650; margin-top: 12px }
+
+.project-assessment, #website-preferences {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #d5deef;
+  border-radius: 12px;
+}
+.project-assessment summary, #website-preferences summary {cursor:pointer;font-weight:650}
+.project-assessment ul {display:block;padding-left:18px}
+.project-assessment li {margin:10px 0;line-height:1.55}
+.publication label {display:block;line-height:1.5;margin:12px 0;font-size:14px}
+.publication input[type=checkbox] {width:auto;height:auto}
+
+#view:has(.loading-title) { min-height: 100vh }

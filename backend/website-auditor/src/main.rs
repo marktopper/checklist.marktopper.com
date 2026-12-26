@@ -18,6 +18,7 @@ use tokio::net::lookup_host;
 use url::Url;
 
 const MAX_BODY_BYTES: usize = 512 * 1024;
+mod baseline;
 mod policy;
 mod stream;
 use policy::{check_response, evaluate, media_type, parse_public_url};
@@ -409,24 +410,18 @@ fn header_check(
     advice: &'static str,
     guide: &'static str,
 ) -> CheckResult {
-    let value = headers
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .map(|header| header.chars().take(4000).collect::<String>());
-    let has_value = value
-        .as_deref()
-        .is_some_and(|header| !header.trim().is_empty());
-    let status = if has_value || !required {
-        "manual"
-    } else {
+    let (ok, rule) = baseline::evaluate(headers, name);
+    let status = if ok {
+        "pass"
+    } else if required {
         "warning"
-    };
-    let details = if has_value {
-        "A policy header is present. Review its directives and effect; presence alone does not confirm it is effective.".into()
     } else {
-        format!(
-            "{advice} The scan cannot determine your complete security policy from one response."
-        )
+        "manual"
+    };
+    let details = if ok {
+        format!("Meets the response baseline. {rule}")
+    } else {
+        format!("Outside the baseline. {rule} {advice}")
     };
     check(name, label, status, details, None, Some(guide))
 }

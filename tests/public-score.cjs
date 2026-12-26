@@ -31,9 +31,9 @@ const csp=fs.readFileSync("deploy/site.conf","utf8").match(/Content-Security-Pol
       }
       if(path==="/api/v1/scans/fixture")return route.fulfill({json:{id:"fixture",status:"completed",
         results:{version:2,checked_at_unix:time,requests:["robots","page"],requested_url:url,final_url:url,
-          checks:[{key:"https",label:"HTTPS",details:"Private",status:"pass"}]}}});
+          checks:[{key:"c002",label:"Indexing",details:"Scoped",status:"manual",evidence:"scoped"},{key:"https",label:"HTTPS",details:"Private",status:"pass"}]}}});
       if(path==="/api/v2/scans/fixture/publish"){
-        assert.deepEqual(req.postDataJSON(),{url,time,publish:true});
+        assert.deepEqual(req.postDataJSON(),{url,time,publish:true,findings:true});
         assert.equal(req.headers().authorization,"Bearer test-token");
         key=req.headers()["x-publication-key"];
         id=createHash("sha256").update(key+"\n"+url).digest("hex");
@@ -60,10 +60,14 @@ const csp=fs.readFileSync("deploy/site.conf","utf8").match(/Content-Security-Pol
     await page.fill("[name=product]","Private product");
     await page.fill("[name=version]","1");
     await page.fill("[name=url]",url.slice(0,-1));
+    await page.locator("#website-preferences summary").click();
+    await page.selectOption("[name=indexIntent]","Indexable");
     await page.click("#create");
     await click("Run scan");
     await click("Publish verified score");
     assert.equal(published,0);
+    assert.match(await page.locator(".project-assessment").textContent(),/Search visibility · Review/);
+    await page.locator("[name=findings]").check();
     accept=true;
     await click("Publish verified score");
     const field=page.getByLabel("README Markdown");

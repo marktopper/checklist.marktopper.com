@@ -22,7 +22,7 @@ for (const key of Object.keys(metrics)) {
 const row={...base,id:37};
 for (const o of [{rows:[row,row]},{target:"https://other.example/"},{time:Date.now()+3600000},{build:"other"},{version:2}])
   assert.throws(()=>run(row,o));
-console.log("53 browser summary criteria passed count, budget, ambiguity and rejection fixtures.");
+console.log("56 browser summary criteria passed count, budget, ambiguity and rejection fixtures.");
 const {aggregate}=require("../tools/browser-report.cjs");
 const cfg={...doc,scopeConfirmed:true,axe:"axe",lighthouse:["a","b","c"],budgets:{66:2500,71:4}};
 const fake=name=>name==="axe" ? {url:doc.target,timestamp:"2020-01-01T00:00:00Z",

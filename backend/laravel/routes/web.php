@@ -14,7 +14,7 @@ Route::withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, Va
         ['Content-Type' => 'text/javascript; charset=utf-8'],
     ))->whereIn('script', ['catalogue', 'contracts', 'register', 'owner', 'documents', 'scope', 'original', 'evidence', 'cards', 'browser-report', 'rules', 'recommendations']);
     Route::get('/sync.js', fn () => response()->file(base_path('../../sync.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
-    Route::get('/', fn () => response()->file(base_path('../../index.html')));
+    Route::get('/', fn () => response()->file(base_path('../../index.html'), ['Cache-Control' => 'public, no-cache']));
     Route::get('/app.js', fn () => response()->file(base_path('../../app.js'), ['Content-Type' => 'text/javascript; charset=utf-8']));
     Route::get('/styles.css', fn () => response()->file(base_path('../../styles.css'), ['Content-Type' => 'text/css; charset=utf-8']));
     Route::get('/inter.woff2', fn () => response()->file(base_path('../../inter.woff2'), ['Content-Type' => 'font/woff2']));

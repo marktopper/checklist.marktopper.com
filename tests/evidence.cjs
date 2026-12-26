@@ -58,11 +58,26 @@ async function exercise(browser) {
   });
   assert.deepEqual(field,["warning",true,1]);
   const doc={format:"checklist-browser",version:1,build:"1.1",target:"https://sample.example/",time:Date.now(),
-    rows:[{id:66,source:"lighthouse",values:[3000,1200,2100],limit:2500,profile:"mobile"}]};
+    rows:[{id:59,source:"browser",profile:"mobile",samples:2,issues:0,unknown:0},{id:66,source:"lighthouse",values:[3000,1200,2100],limit:2500,profile:"mobile"}]};
   await page.setInputFiles("[name=report]",{name:"summary.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(doc))});
   await click("Import browser summary");
   await page.waitForSelector("#evidence-c066 .Passed");
   assert.match(await page.locator("#evidence-c066").textContent(),/median 2100/);
+  assert.match(await page.locator("#evidence-c059").textContent(),/Rendered markup measured.*mobile Passed/);
+  for(const samples of [1,0]){
+    const summary={...doc,time:Date.now(),rows:[{id:60,source:"browser",profile:"tablet",samples,issues:samples,unknown:0,absent:!samples}]};
+    await page.setInputFiles("[name=report]",{name:"summary.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(summary))});
+    await click("Import browser summary");
+    await page.waitForFunction(status=>state.localEvidence["c060:browser:tablet"]?.status===status,samples?"fail":"not_applicable");
+  }
+  assert.equal(await page.evaluate(()=>reviewCards.summary(state,rows(),releaseEvidence.results().filter(r=>r.item.id==="c060")).total),1);
+  assert.equal(await page.evaluate(()=>{
+    state.localEvidence["c060:browser:desktop"]={...state.localEvidence["c060:browser:tablet"],profile:"desktop",status:"fail"};
+    const row=releaseEvidence.results().find(r=>r.item.id==="c060");
+    delete state.localEvidence["c060:browser:desktop"];
+    return row.status;
+  }),"fail");
+  await page.evaluate(()=>delete state.localEvidence["c060:browser:tablet"]);
   const source=page.getByText("Review original HTML locally",{exact:true});
   await source.click();
   const form=page.locator("form:has([name=markup])");
@@ -143,6 +158,15 @@ async function exercise(browser) {
     return [clean,conflict.status,conflict.conflict];
   });
   assert.deepEqual(signals,["pass","warning",true]);
+  const shell=await page.evaluate(()=>{
+    const ids=["c050","c055"];
+    state.websiteReport={binding:scopeChecks.confirmationScope(state),build:"1.1",checked_at_unix:Math.floor(Date.now()/1000),
+      checks:ids.map(key=>({key,label:key,details:"Empty shell",status:"not_applicable"}))};
+    const subset=releaseEvidence.results().filter(row=>ids.includes(row.item.id));
+    state.websiteReport=null;
+    return reviewCards.summary(state,rows(),subset).total;
+  });
+  assert.equal(shell,2);
   const credit=await page.evaluate(()=>{
     const binding=scopeChecks.confirmationScope(state);
     state.websiteReport={binding,checks:[{key:"c059",label:"Image",details:"Source hint",status:"manual"}],
@@ -155,7 +179,7 @@ async function exercise(browser) {
     state.websiteReport=null;
     return [row.status,row.measured,counted,row.alternatives.length];
   });
-  assert.deepEqual(credit,["pass",true,1,2]);
+  assert.deepEqual(credit,["pass",true,1,3]);
   const fragmentStatus=await page.evaluate(()=>{
     const saved=state.localEvidence.c023;
     const record=originalSource.analyze('<p id="ok">Link</p><a href="#ok">A</a><a href="/other#missing">B</a>',

@@ -11,7 +11,7 @@ const recommendations=(()=>{
     const rules=possible(item,finding,stale);
     if (!rules.length) return "";
     const choice=state.fields["suggestion-"+item.id];
-    const click=(value,label)=>'<button type="button" onclick="recommendations.choose(&quot;'+item.id+'&quot;,&quot;'+value+'&quot;)">'+esc(label)+'</button>';
+    const click=(value,label)=>'<button type="button" data-click="recommend" data-arg="'+item.id+'" data-choice="'+value+'" >'+esc(label)+'</button>';
     if (["alternative","dismiss","na"].includes(choice)) return click("","Restore optional suggestions");
     const selected=rules.find(rule=>rule.id===choice);
     const offer=selected?.offer;

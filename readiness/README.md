@@ -66,3 +66,17 @@ Use EasyPanel only. Record the current image and revision. Avoid rolling new job
 ### Static layout runner
 
 With Playwright Core and Chrome on an isolated owner workstation, run `node tools/layout.cjs browser-manifest.json fixture.html > layout.json`. Use a trusted, complete HTML fixture with inline styles and embedded test images. The runner serves that one file on a synthetic offline origin. It blocks other requests, forms, scripts and service workers. Optional manifest arrays `visible` and `keyboard` list element IDs expected in the first viewport and keyboard sequence. An optional third argument points to an existing empty private folder for six local PNGs. Never include these screenshots in a published report. The output contains aggregate observations only. The runner exercises phone, tablet, desktop, landscape, dark mode and double text size. It does not execute application journeys or establish device compatibility. Use owner-controlled, scoped journey results for those. Supply a fourth argument with a separate approved baseline folder to compare all six PNGs byte-for-byte. The runner reports the Chrome version and comparison on standard error. Any difference requires human review, including differences in encoding. Run `node tests/layout.cjs` to check the fixture and automatic screenshot cleanup.
+
+## Rendered build worker
+
+Run only on a trusted static export you control. The worker executes local scripts in a fresh sandboxed Chrome profile. Use a dedicated output folder with index.html and assets, without secrets or private files. It maps your exact project URL to that local entry point and resolves same-origin assets from the folder. The browser runs offline with API connections, workers, sockets and form submissions blocked. It does not reproduce a live server or authenticated state. Dynamic pages that require those services need a separate owner test.
+
+From the repository root with Node and Chrome installed, use a temporary dependency directory or your existing project dependencies.
+
+```sh
+deps=$(mktemp -d)
+npm install --prefix "$deps" --ignore-scripts playwright-core@1.66.1 axe-core@4.14.1
+NODE_PATH="$deps/node_modules" node tools/rendered.cjs --owner-approved ./dist https://example.com/ 1.0 mobile > mobile.json
+```
+
+Replace the directory, URL and version. Repeat for tablet and desktop. Import each JSON file from Evidence → Import browser summary. Counts include applicable axe rules, viewport overflow, fragments, image alternatives and sizing, tables and caption declarations. An absent caption track needs human review. The console reports observed startup movement separately, a short lab sample that does not establish a field CLS score. The worker samples the initial screen after fonts and a short settling period. Review additional routes, asynchronous UI, accessibility semantics and missing resources separately. Only the URL, version, times, profile and aggregate observations enter the report. Remove the disposable dependency directory after use.

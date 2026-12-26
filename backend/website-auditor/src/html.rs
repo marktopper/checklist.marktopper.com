@@ -35,7 +35,11 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         tags.iter()
             .filter_map(|m| {
                 let v = m.value();
-                let k = v.attr("name").or_else(|| v.attr("property"))?;
+                let k = match name {
+                    "robots" | "description" | "viewport" => v.attr("name")?,
+                    key if key.starts_with("og:") => v.attr("property")?,
+                    _ => v.attr("name").or_else(|| v.attr("property"))?,
+                };
                 v.attr("content")
                     .map(str::trim)
                     .filter(|s| k.eq_ignore_ascii_case(name) && nonempty(s))
@@ -73,6 +77,37 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         .filter(|n| n.value().attr("alt").is_none())
         .count();
     let vp = values("viewport");
+    let meta_count = |key: &str| {
+        tags.iter()
+            .filter(|m| {
+                ["name", "property"].iter().any(|a| {
+                    m.value()
+                        .attr(a)
+                        .is_some_and(|s| s.eq_ignore_ascii_case(key))
+                })
+            })
+            .count()
+    };
+    let viewport_ok = meta_count("viewport") == 1
+        && vp.len() == 1
+        && select("head meta[name='viewport' i]").len() == 1
+        && {
+            let parts: Vec<_> = vp[0]
+                .split(',')
+                .filter_map(|s| s.split_once('='))
+                .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
+                .collect();
+            let unique = |k: &str| {
+                parts
+                    .iter()
+                    .filter(|(key, _)| key == k)
+                    .map(|(_, v)| v.as_str())
+                    .collect::<Vec<_>>()
+            };
+            parts.len() == vp[0].split(',').count()
+                && unique("width") == ["device-width"]
+                && matches!(unique("initial-scale").as_slice(), [v] if v.parse::<f64>()==Ok(1.0))
+        };
     let mut results = vec![
         summary(
             "html_title",
@@ -101,7 +136,13 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         check(
             "alt",
             "Image alternatives",
-            if missing > 0 { "warning" } else { "manual" },
+            if images.is_empty() {
+                "not_applicable"
+            } else if missing > 0 {
+                "warning"
+            } else {
+                "manual"
+            },
             format!(
                 "{missing} of {} image elements lack alt attributes. Add meaningful alternatives or an empty alt for decorative images. Review the text manually.",
                 images.len()
@@ -112,15 +153,26 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         check(
             "viewport",
             "Responsive viewport metadata",
-            if vp.len() == 1 { "manual" } else { "warning" },
+            if viewport_ok { "pass" } else { "warning" },
             format!(
-                "Found {} viewport declarations. Use one device-width viewport and test on supported screens.",
+                "Found {} viewport declarations. Use one device-width viewport with initial-scale=1 and test on supported screens.",
                 vp.len()
             ),
             None,
             Some("https://developer.mozilla.org/en-US/docs/Web/HTML/Viewport_meta_tag"),
         ),
     ];
+    if lang.len() <= 35
+        && lang.split('-').all(|part| {
+            !part.is_empty() && part.len() <= 8 && part.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+    {
+        results
+            .iter_mut()
+            .find(|r| r.key == "language")
+            .unwrap()
+            .evidence = Some(lang.to_ascii_lowercase());
+    }
     let base = select("head base[href]")
         .first()
         .map(|n| page.join(n.value().attr("href").unwrap()))
@@ -144,16 +196,42 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         "One canonical declaration resolves to this exact public page. No link followed.",
         "Check the intended preferred address. Set a single canonical link to avoid competing search results.",
         "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"));
-    let directives = |s: &str| {
-        s.split(|c: char| c.is_ascii_whitespace() || c == ',' || c == ':')
-            .any(|v| v.eq_ignore_ascii_case("noindex") || v.eq_ignore_ascii_case("none"))
-    };
-    let noindex = values("robots").iter().any(|v| directives(v))
-        || headers
+    let mut scoped = tags.iter().any(|m| {
+        m.value().attr("name").is_some_and(|s| {
+            s.to_ascii_lowercase().contains("bot") && !s.eq_ignore_ascii_case("robots")
+        })
+    });
+    let mut noindex = false;
+    for raw in values("robots").into_iter().chain(
+        headers
             .get_all("x-robots-tag")
             .iter()
-            .any(|v| v.to_str().is_ok_and(directives));
-    results.push(check("c002","Indexing intent","manual",format!("Exclusion in a robots meta tag or X-Robots-Tag header: {noindex}. It may be crawler-specific. Compare audience and scope manually."),None,Some("https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag")));
+            .map(|v| v.to_str().unwrap_or("unknown:")),
+    ) {
+        for field in raw.split(',') {
+            let rule = field.trim().to_ascii_lowercase();
+            if let Some((name, _)) = rule.split_once(':') {
+                if !matches!(
+                    name.trim(),
+                    "max-snippet" | "max-video-preview" | "max-image-preview"
+                ) {
+                    scoped = true;
+                }
+            } else {
+                noindex |= rule
+                    .split_ascii_whitespace()
+                    .any(|s| matches!(s, "none" | "noindex"));
+            }
+        }
+    }
+    let intent = if scoped {
+        "scoped"
+    } else if noindex {
+        "excluded"
+    } else {
+        "unrestricted"
+    };
+    results.push(check("c002","Indexing intent","manual",format!("Generic exclusion detected: {noindex}. Review crawler-specific rules and the intended audience."),Some(intent.into()),Some("https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag")));
     let charset = tags
         .iter()
         .filter_map(|v| v.value().attr("charset"))
@@ -212,6 +290,8 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
                 "yes" | "1" => (),
                 _ => ambiguous = true,
             },
+            "initial-scale" => ambiguous |= v.parse::<f64>() != Ok(1.0),
+            "minimum-scale" => ambiguous |= !v.parse::<f64>().is_ok_and(|n| n > 0.0 && n <= 1.0),
             "maximum-scale" => match v.parse::<f32>() {
                 Ok(n) if n.is_finite() => zoom |= n < 2.0,
                 _ => ambiguous = true,
@@ -240,30 +320,22 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         None,
         Some("https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html"),
     ));
-    let og = ["og:title", "og:description", "og:image", "og:url"];
-    let missing: Vec<_> = og
-        .into_iter()
-        .filter(|key| values(key).is_empty())
-        .collect();
-    results.push(check(
-        "c006",
-        "Social preview fields",
-        if missing.is_empty() {
-            "manual"
-        } else {
-            "warning"
-        },
-        if missing.is_empty() {
-            "Four preview fields declared. Inspect the preview locally before sharing.".into()
-        } else {
-            format!(
-                "Incomplete previews may lose context. Add {} to the head.",
-                missing.join(", ")
-            )
-        },
-        None,
-        Some("https://ogp.me/"),
-    ));
+    let secure = |s: &str| {
+        !s.contains(char::is_whitespace)
+            && s.starts_with("https://")
+            && Url::parse(s).is_ok_and(|url| {
+                url.has_host() && url.username().is_empty() && url.password().is_none()
+            })
+    };
+    let field_ok = |name: &str| {
+        let fields = values(name);
+        meta_count(name) == 1
+            && fields.len() == 1
+            && (!(name.ends_with(":image") || name.ends_with(":url")) || secure(fields[0]))
+    };
+    results.push(summary("c006","Social preview fields",["og:title","og:type","og:description","og:image","og:url"].iter().all(|k|field_ok(k)),
+        "Single Open Graph fields and HTTPS addresses present. Image content is unverified.",
+        "Declare title, type, description, and absolute HTTPS image and page URLs once each in Open Graph metadata.", "https://ogp.me/"));
     let share = values("og:url");
     results.push(summary(
         "c008",
@@ -280,11 +352,52 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
     let invalid = json
         .iter()
         .filter(|v| {
-            serde_json::from_str::<serde_json::Value>(&v.text().collect::<String>()).is_err()
+            !serde_json::from_str::<serde_json::Value>(&v.text().collect::<String>()).is_ok_and(
+                |data| {
+                    let typed = |node: &serde_json::Value| {
+                        let kind = &node["@type"];
+                        kind.as_str().is_some_and(nonempty)
+                            || kind.as_array().is_some_and(|types| {
+                                !types.is_empty()
+                                    && types.iter().all(|v| v.as_str().is_some_and(nonempty))
+                            })
+                    };
+                    let valid = |item: &serde_json::Value| match item.get("@graph") {
+                        Some(graph) => graph.as_array().is_some_and(|nodes| {
+                            !nodes.is_empty()
+                                && nodes
+                                    .iter()
+                                    .all(|node| typed(node) && node.get("@graph").is_none())
+                        }),
+                        None => typed(item),
+                    };
+                    data.as_array().map_or_else(
+                        || valid(&data),
+                        |items| !items.is_empty() && items.iter().all(valid),
+                    )
+                },
+            )
         })
         .count();
-    results.push(check("c011","Structured data",if invalid>0 {"warning"} else if json.is_empty() {"not_detected"} else {"manual"},
-        format!("{invalid} invalid JSON blocks out of {}. Fix syntax and check required fields for your selected schema locally.",json.len()),None,Some("https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data")));
+    results.push(check("c011","Structured data",if invalid>0 {"warning"} else if json.is_empty() {"not_detected"} else {"pass"},
+        format!("{invalid} blocks missing parseable JSON with a type or graph out of {}. Fix syntax and check required fields for your selected schema locally.",json.len()),None,Some("https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data")));
+    if invalid == 0
+        && json.iter().any(|el| {
+            serde_json::from_str::<serde_json::Value>(&el.text().collect::<String>()).is_ok_and(
+                |v| {
+                    (v["@type"] == "WebApplication"
+                        || v["@type"]
+                            .as_array()
+                            .is_some_and(|types| types.iter().any(|t| t == "WebApplication")))
+                        && v["name"].as_str().is_some_and(nonempty)
+                        && v["operatingSystem"].as_str().is_some_and(nonempty)
+                        && v["url"].as_str().is_some_and(secure)
+                },
+            )
+        })
+    {
+        results.last_mut().unwrap().evidence = Some("web-application".into());
+    }
     let placeholders = select("body").first().is_some_and(|n| {
         n.text().any(|s| {
             let lower = s.to_ascii_lowercase();
@@ -292,6 +405,8 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
                 "lorem ipsum",
                 "your company name",
                 "[insert ",
+                "todo:",
+                "fixme:",
                 "coming soon",
             ]
             .iter()
@@ -313,14 +428,17 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         .map(|el| el.value().attr("content").unwrap_or("").trim())
         .collect();
     let complete = card.len() == 1
-        && matches!(
-            card[0],
-            "summary" | "summary_large_image" | "app" | "player"
-        )
+        && matches!(card[0], "summary" | "summary_large_image")
         && ["title", "description", "image"].iter().all(|field| {
-            !values(&format!("twitter:{field}")).is_empty()
-                || !values(&format!("og:{field}")).is_empty()
+            let tw = format!("twitter:{field}");
+            if meta_count(&tw) > 0 {
+                field_ok(&tw)
+            } else {
+                field_ok(&format!("og:{field}"))
+            }
         });
+    results.push(check("c009","Social card fallback",if complete {"pass"} else if matches!(card.as_slice(),["app"]|["player"]) {"manual"} else {"warning"},
+        "Summary cards need one supported type, title, description and absolute HTTPS image. Check app or player cards separately.".into(),None,None));
     // Bound repeated ancestor and descendant walks on highly nested documents.
     let complex = doc
         .tree
@@ -328,23 +446,38 @@ pub fn inspect(text: &str, page: &Url, headers: &HeaderMap) -> Vec<CheckResult> 
         .enumerate()
         .any(|(i, node)| i >= 25000 || node.ancestors().nth(128).is_some());
     if complex {
-        results.push(check(
-            "markup_limit",
-            "Extended markup review",
-            "unavailable",
-            "Large or deeply nested page. Review extended markup checks locally.".into(),
-            None,
-            None,
-        ));
+        for (key, label) in [
+            ("c023", "Local fragment targets"),
+            ("c030", "Possible missing page"),
+            ("c034", "Possible untranslated copy"),
+            ("c050", "Control names"),
+            ("c051", "Field labels"),
+            ("c053", "Heading outline"),
+            ("c054", "Main landmark"),
+            ("c055", "ARIA references"),
+            ("c059", "Filename-like image text"),
+            ("c060", "Table header markup"),
+            ("c061", "Caption declarations"),
+            ("c073", "Reserved image space"),
+        ] {
+            results.push(check(
+                key,
+                label,
+                "unavailable",
+                "Large or deeply nested page. Review extended markup checks locally.".into(),
+                None,
+                None,
+            ));
+        }
     } else {
-        results.extend(markup_hints(&doc, complete));
+        results.extend(markup_hints(&doc));
     }
     results
 }
 
 // Only inspect the successful original response. Markup clues do not establish
 // rendered behavior, accessibility or actual delivery of linked resources.
-fn markup_hints(doc: &Html, card: bool) -> Vec<CheckResult> {
+fn markup_hints(doc: &Html) -> Vec<CheckResult> {
     use std::collections::HashSet;
     let select = |s: &str| doc.select(&Selector::parse(s).unwrap()).collect::<Vec<_>>();
     let mut hints = Vec::new();
@@ -406,12 +539,6 @@ fn markup_hints(doc: &Html, card: bool) -> Vec<CheckResult> {
             .iter()
             .any(|a| e.attr(a).is_some_and(nonempty))
     };
-    hint(
-        "c009",
-        "Social card fallback",
-        usize::from(!card),
-        "Set a card type, title, description and image. Confirm the preview manually.",
-    );
     if select("head base[href]").is_empty() {
         let names: HashSet<_> = select("a[name]")
             .iter()
@@ -436,6 +563,13 @@ fn markup_hints(doc: &Html, card: bool) -> Vec<CheckResult> {
             "Local fragment targets",
             missing,
             "Check literal #links against element IDs. Encoded links and other pages need separate review.",
+        );
+    } else {
+        hint(
+            "c023",
+            "Local fragment targets",
+            0,
+            "A base URL changes link resolution. Check rendered links separately.",
         );
     }
     let errors = select("title,h1")
@@ -495,18 +629,12 @@ fn markup_hints(doc: &Html, card: bool) -> Vec<CheckResult> {
         unnamed,
         "Give links and buttons a meaningful name. Check computed names with assistive technology.",
     );
-    let fields = select("textarea,select,input")
+    const FIELDS: &str = "textarea,select,input:not([type=hidden i]):not([type=button i]):not([type=image i]):not([type=submit i]):not([type=reset i])";
+    let fields = select(FIELDS)
         .iter()
         .filter(|el| {
             let value = el.value();
-            !matches!(
-                value
-                    .attr("type")
-                    .unwrap_or("")
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "button" | "image" | "hidden" | "submit" | "reset"
-            ) && !named(el)
+            !named(el)
                 && !value.attr("id").is_some_and(|id| labels.contains(id))
                 && !wrapped.contains(&el.id())
         })
@@ -625,6 +753,24 @@ fn markup_hints(doc: &Html, card: bool) -> Vec<CheckResult> {
         missing_sizes,
         "Specify intrinsic image dimensions or reserve space with CSS. Verify layout shifts separately.",
     );
+    for row in &mut hints {
+        let selector = match row.key {
+            "c023" => "a[href^='#'],area[href^='#']",
+            "c050" => "button,a[href],[role=button],[role=link]",
+            "c051" => FIELDS,
+            "c055" => "[aria-controls],[aria-describedby],[aria-errormessage],[aria-labelledby]",
+            "c059" | "c073" => "img",
+            "c060" => "table:not([role=presentation]):not([role=none])",
+            "c061" => "video",
+            _ => continue,
+        };
+        if row.status == "manual" && select(selector).is_empty() {
+            row.status = "not_applicable";
+            row.details =
+                "No matching elements in the original HTML. Check the rendered build separately."
+                    .into();
+        }
+    }
     hints
 }
 
@@ -652,14 +798,64 @@ mod tests {
         );
     }
     #[test]
+    fn distinguishes_indexing_directives_from_parameters() {
+        let rows = inspect(
+            r#"<meta property="robots" content="noindex">"#,
+            &Url::parse("https://example.org/").unwrap(),
+            &HeaderMap::new(),
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.key == "c002")
+                .unwrap()
+                .evidence
+                .as_deref(),
+            Some("unrestricted")
+        );
+        for (rule, wanted) in [
+            ("max-image-preview:none", "unrestricted"),
+            ("noindex,follow", "excluded"),
+            ("none", "excluded"),
+            ("googlebot: noindex", "scoped"),
+            ("unavailable_after: 01 Jan 2000", "scoped"),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-robots-tag", rule.parse().unwrap());
+            let rows = inspect(
+                "<title>Page</title>",
+                &Url::parse("https://example.org/").unwrap(),
+                &headers,
+            );
+            assert_eq!(
+                rows.iter()
+                    .find(|r| r.key == "c002")
+                    .unwrap()
+                    .evidence
+                    .as_deref(),
+                Some(wanted)
+            );
+        }
+    }
+
+    #[test]
+    fn supports_multiple_schema_types() {
+        let page = Url::parse("https://example.org/").unwrap();
+        let markup = r#"<script type="application/ld+json">{"@type":["WebApplication","SoftwareApplication"]}</script>"#;
+        assert!(
+            inspect(markup, &page, &HeaderMap::new())
+                .iter()
+                .any(|r| r.key == "c011" && r.status == "pass")
+        );
+    }
+    #[test]
     fn duplicate_empty_card_type_is_ambiguous() {
         let valid = "<meta name='twitter:card' content='summary'>";
         let empty = "<meta name='twitter:card' content=''>";
-        let fields = "<meta name='twitter:title' content='Title'><meta name='twitter:description' content='Info'><meta name='twitter:image' content='/image'>";
+        let fields = "<meta name='twitter:title' content='Title'><meta name='twitter:description' content='Info'><meta name='twitter:image' content='https://example.org/image'>";
         for (markup, wanted) in [
             (format!("{valid}{empty}"), "warning"),
             (format!("{empty}{valid}"), "warning"),
-            (valid.to_string(), "manual"),
+            (valid.to_string(), "pass"),
         ] {
             let checks = inspect(
                 &format!("{markup}{fields}"),
@@ -713,12 +909,21 @@ mod tests {
             &Url::parse("https://example.org/").unwrap(),
             &HeaderMap::new(),
         );
-        assert!(
-            checks
-                .iter()
-                .any(|c| c.key == "markup_limit" && c.status == "unavailable")
+        let simple = inspect(
+            "<div>",
+            &Url::parse("https://example.org/").unwrap(),
+            &HeaderMap::new(),
         );
-        assert!(!checks.iter().any(|c| c.key == "c051"));
+        assert_eq!(checks.len(), simple.len());
+        assert_eq!(
+            checks.iter().filter(|c| c.status == "unavailable").count(),
+            12
+        );
+        assert!(
+            simple
+                .iter()
+                .all(|row| checks.iter().any(|c| c.key == row.key))
+        );
     }
     #[test]
     fn static_hints_do_not_claim_rendered_success_or_disclose_values() {
@@ -788,6 +993,7 @@ mod tests {
             );
         }
         for content in [
+            "<meta name=viewport content='initial-scale=2, maximum-scale=2'>",
             "<meta name=viewport content='width=device-width user-scalable=no'>",
             "<meta name=viewport><meta name=viewport content='width=device-width'>",
         ] {
@@ -820,7 +1026,7 @@ mod tests {
         let input = r#"<html lang="en"><head><title>ok</title><!--<meta name=description content='example'>-->
         <link rel=canonical href="/news"><meta property="og:url" content="https://test.example/news">
         <script>const text="<img><meta name='description' content='secret'>"</script>
-        <script type="application/ld+json">{bad}</script>
+        <script type="application/ld+json">{"@graph":[null]}</script>
         <meta name=viewport content="maximum-scale = 1"></head><body><img alt=""><img></body>"#;
         let results = inspect(
             input,
@@ -832,6 +1038,7 @@ mod tests {
             ("description", "warning"),
             ("c001", "pass"),
             ("c005", "warning"),
+            ("viewport", "warning"),
             ("c008", "pass"),
             ("c011", "warning"),
             ("alt", "warning"),

@@ -6,9 +6,17 @@ const scopeChecks = (() => {
   function confirmationScope(data) {
     return JSON.stringify([[...new Set(data.platforms)].sort(),data.fields["scope-revision"] || ""]);
   }
+  function preferences(data) {
+    return data.platforms.includes("website") ? ["indexIntent","pageKind","videoIntent","siteLanguages"]
+      .filter(k=>data.fields[k]).map(k=>[k,data.fields[k]]) : [];
+  }
+  function decisionScope(data) {
+    const choices=preferences(data);
+    return choices.length ? JSON.stringify([confirmationScope(data),choices]) : confirmationScope(data);
+  }
   function isCurrent(data,id) {
     return !!data.checks[id] && data.fields["confirmed-"+id]===(data.fields.version || "") &&
-      data.fields["scope-"+id]===confirmationScope(data);
+      data.fields["scope-"+id]===decisionScope(data);
   }
   function evaluate(data,required,today,previous) {
     const f=data.fields;
@@ -46,7 +54,7 @@ const scopeChecks = (() => {
     add(96,!previous?"manual":previous===now?"pass":"warning",!previous?"Save a release snapshot to establish a comparison.":previous===now?"Same platform and feature selection as the previous snapshot.":"Scope changed. Review the support matrix and applicable checks before release.");
     return checks;
   }
-  function scope(data) {
+  function scope(data,includePreferences=true) {
     let site="";
     if (data.platforms.includes("website") && data.websiteUrl) {
       try {
@@ -55,8 +63,8 @@ const scopeChecks = (() => {
       } catch {}
     }
     const exclusions=Object.keys(data.fields).filter(k=>(k==="ai-review" || k.startsWith("exclude-")) && data.fields[k]==="yes").sort();
-    return JSON.stringify([site,[...new Set(data.platforms)].sort(),[...new Set((data.fields.features || "").split(",").map(x=>x.trim()).filter(Boolean))].sort(),...exclusions]);
+    return JSON.stringify([site,[...new Set(data.platforms)].sort(),[...new Set((data.fields.features || "").split(",").map(x=>x.trim()).filter(Boolean))].sort(),...exclusions,...(includePreferences?preferences(data):[])]);
   }
-  return {evaluate,scope,isCurrent,confirmationScope};
+  return {evaluate,scope,isCurrent,confirmationScope,decisionScope};
 })();
 if (typeof module !== "undefined") module.exports = scopeChecks;

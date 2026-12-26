@@ -19,7 +19,7 @@ const cloud = (() => {
     JSON.parse(localStorage.getItem(key) || '{"projects":[]}').projects;
   const hashesKey = () => PROJECTS_KEY + ":hashes";
   const action = (label, fn, style = "") =>
-    `<button class="${style}" onclick="cloud.${fn}">${label}</button>`;
+    `<button class="${style}" data-click="cloud" data-arg="${fn}">${label}</button>`;
 
   async function request(path, data = {}) {
     const response = await fetch("/api/cloud/" + path, {
@@ -47,7 +47,7 @@ const cloud = (() => {
   }
 
   async function session() {
-    if (location.protocol === "file:") return;
+    if (location.protocol === "file:" || navigator.onLine === false) return;
     try {
       config = await request("session");
       user = config.user;
@@ -74,7 +74,7 @@ const cloud = (() => {
       key,
       name,
       description,
-    ) => `<button class="provider" ${config[key] ? "" : "disabled"} onclick="cloud.login('${key}')">
+    ) => `<button class="provider" ${config[key] ? "" : "disabled"} data-click="cloud-login" data-arg="${key}">
       <strong>${name}</strong><small>${config[key] ? description : "Not configured on this server"}</small></button>`;
     return `<p>Choose where to save your projects. After signing in, select which Guest projects to copy. The originals stay in this browser.</p>
       ${option("google", "Continue with Google", "Hidden app folder in your Google Drive")}
@@ -121,7 +121,7 @@ const cloud = (() => {
   function paint() {
     sidebar();
     if (!dialog().open) return;
-    dialog().innerHTML = `<div class="title"><h2 id="sync-title">${user ? "Manage sync" : "Sign in &amp; sync"}</h2><button aria-label="Close" onclick="cloud.close()">×</button></div>
+    dialog().innerHTML = `<div class="title"><h2 id="sync-title">${user ? "Manage sync" : "Sign in &amp; sync"}</h2><button aria-label="Close" data-click="cloud-close">×</button></div>
       ${!user && message ? '<p class="sync-error">' + esc(message) + "</p>" : ""}
       ${user ? accountView() : options()}`;
     dialog()

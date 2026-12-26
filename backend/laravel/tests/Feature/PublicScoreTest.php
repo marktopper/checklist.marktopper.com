@@ -75,13 +75,14 @@ class PublicScoreTest extends TestCase
         $badge = '/badges/'.$id.'.svg';
         $page = '/scores/'.$id;
         $this->get($badge)->assertOk()->assertHeader('Content-Type', 'image/svg+xml')->assertSee('50%');
-        $this->get($page)->assertOk()->assertSee($first->url)->assertSee('50%')->assertDontSee('private sample')->assertDontSee($key);
+        $this->get($page)->assertOk()->assertSee($first->url)->assertSee('50%')->assertSee('67% automated coverage')->assertDontSee('Individual results')->assertDontSee('private sample')->assertDontSee($key);
         $next = $this->fixture($time + 1);
         $report = $next->results;
         $report['checks'][1]['status'] = 'pass';
         $next->update(['results' => $report]);
-        $this->postJson('/api/v2/scans/'.$next->id.'/publish', ['time' => $time + 1] + $body, $headers)->assertOk()->assertJsonPath('id', $id);
+        $this->postJson('/api/v2/scans/'.$next->id.'/publish', ['time' => $time + 1, 'findings' => true] + $body, $headers)->assertOk()->assertJsonPath('id', $id);
         $this->postJson($endpoint, $body, $headers)->assertConflict();
+        $this->get($page)->assertSee('Individual results')->assertSee('description')->assertDontSee('private sample');
         $this->travel(2)->days();
         WebsiteScan::query()->delete();
         $this->get($badge)->assertSee('100%')->assertSee('Past scan');
@@ -131,7 +132,7 @@ class PublicScoreTest extends TestCase
         $id = hash('sha256', $key."\n".$scan->url);
         $endpoint = '/api/v2/scores/'.$id.'/schedule';
         $auth = ['Authorization' => 'Bearer '.$key];
-        $body = ['url' => $scan->url, 'publish' => true, 'daily' => true];
+        $body = ['url' => $scan->url, 'publish' => true, 'daily' => true, 'findings' => true];
         $publish = fn ($s) => $this->postJson('/api/v2/scans/'.$s->id.'/publish', ['time' => $s->results['checked_at_unix']] + $body, ['Authorization' => 'Bearer secret', 'X-Publication-Key' => $key])->assertOk();
         $publish($scan);
         $this->postJson($endpoint, $body, $auth)->assertStatus(422);
@@ -172,7 +173,7 @@ class PublicScoreTest extends TestCase
             $this->artisan('scores:refresh')->assertSuccessful();
             $result = $this->get($page)->assertOk()->assertSee('100%');
             if ($allowed) {
-                $result->assertSee('Daily updates enabled');
+                $result->assertSee('Daily updates enabled')->assertSee('Individual results')->assertSee('100% automated coverage');
             } else {
                 $result->assertDontSee('Daily updates enabled');
             }

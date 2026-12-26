@@ -84,7 +84,9 @@ const releaseEvidence = (() => {
       const projectResult=local.find(c=>c.key===item.id);
       if(projectResult) choices.push({...projectResult,time:Date.now(),stale:false});
       for(const row of latest.filter(c=>c.key===item.id)) {
-        choices.push({...row,source:"Public response",time:row.observedAt*1000});
+        // An empty HTML shell cannot establish rendered applicability.
+        const status=row.status==="not_applicable" ? "manual" : row.status;
+        choices.push({...row,status,source:"Public response",time:row.observedAt*1000});
       }
       for(const record of Object.values(saved).filter(r=>r.key===item.id)) {
         const expired=record.key==="securitytxt" && record.status==="pass" &&
@@ -110,16 +112,24 @@ const releaseEvidence = (() => {
       const stale=!!finding?.stale;
       const current=choices.filter(r=>!r.stale);
       const conflict=current.some(r=>r.status==="pass") && current.some(r=>["fail","warning"].includes(r.status));
+      // Rendered markup can establish presence, but cannot prove accurate
+      // alternatives, cell associations or caption synchronization.
+      const rendered=["c059","c060","c061"].includes(item.id)
+        ? current.filter(r=>r.method==="browser" && ["desktop","mobile","tablet"].includes(r.profile) && ["pass","fail","warning"].includes(r.status)) : [];
       const remaining=item.phase==="First"?[]:ownerReports.required(item,state.platforms,state.fields)
         .filter(({profile,system})=>!current.some(row=>row.method==="owner" && row.profile===profile &&
           (!system || row.segment.startsWith(system+" ") && !row.segment.endsWith(" emulated"))))
         .map(({profile,system})=>[profile,system].filter(Boolean).join(" "));
       const incomplete=remaining.length>0;
-      const status=incomplete && finding?.status==="pass" && !stale?"manual":stale?"historical":conflict?"warning":finding?.status || "manual";
-      return {item,finding,status,stale,conflict,remaining,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
+      // A single screen cannot exclude a feature across the release.
+      const partialAbsence=finding?.method==="browser" && finding.status==="not_applicable" &&
+        (state.platforms.some(p=>p!=="website") || !["mobile","tablet","desktop"].every(profile=>
+          current.some(row=>row.method==="browser" && row.profile===profile && row.status==="not_applicable")));
+      const status=(partialAbsence || incomplete && finding?.status==="pass") && !stale?"manual":stale?"historical":conflict?"warning":finding?.status || "manual";
+      return {item,finding,status,stale,conflict,remaining,rendered,alternatives:choices.slice(1),time:finding?.time,build:finding?.build,
         source:finding?.source || "Manual review",
         measured:item.phase==="First" ? current.some(r=>["pass","fail","warning"].includes(r.status)) :
-          !incomplete && current.length>0 && current.every(r=>neutralHint(r)||["pass","fail","warning"].includes(r.status))};
+          !incomplete && current.length>0 && current.every(r=>neutralHint(r)||["pass","fail","warning","not_applicable"].includes(r.status))};
     });
   }
   function store(records) {
@@ -159,7 +169,7 @@ const releaseEvidence = (() => {
         [publicDocuments.review(id,text,state.websiteUrl,observed)];
       if(!store(records)) return;
       form.reset();
-      form.elements.documentType.onchange();
+      fileMode(form);
       document.getElementById("evidence-search").value="";
       document.getElementById("evidence-state").value="";
       update();
@@ -182,9 +192,9 @@ const releaseEvidence = (() => {
     } catch { notify("Invalid summary. Check the target, version, date and browser format."); }
   }
   function originalForm() {
-    return '<details class="file-review" ontoggle="if(!this.open){this.querySelector(\'form\').reset();this.querySelector(\'pre\').textContent=\'\'}"><summary>Review original HTML locally</summary>'+
+    return '<details class="file-review" data-toggle="clearPreview"><summary>Review original HTML locally</summary>'+
       '<p>Check search and social metadata, copy, links, forms, image descriptions, ARIA references, tables and captions. Paste a complete authorized source with private values removed. No scripts run or links load. Only summaries are saved. Close to clear the preview.</p>'+
-      '<form autocomplete="off" onsubmit="event.preventDefault();releaseEvidence.source(this)">'+
+      '<form autocomplete="off" data-submit="releaseEvidence-source">'+
       '<label class="field">Intended indexing<select name="intent"><option value="public">Public in search</option><option value="hidden">Exclude from search</option></select></label>'+
       '<label class="field">Original HTML · up to 512 KiB<textarea name="markup" spellcheck="false" maxlength="524288" required></textarea></label>'+
       '<label><input required type="checkbox"> I supplied the full original response for this release</label>'+
@@ -205,16 +215,17 @@ const releaseEvidence = (() => {
   function reportForm() {
     return '<details class="file-review"><summary>Import an owner-run browser report</summary>'+
       '<p>Use an authorized test build and a sanitized checklist-browser v1 JSON summary. Confirm the URL and version match this release. Results are self-reported, remain local and expire after 24 hours.</p>'+
-      '<form onsubmit="event.preventDefault();releaseEvidence.importReport(this)"><label class="field">Browser report · 256 KiB maximum<input name="report" type="file" accept=".json,application/json" required></label>'+
+      '<p>Run the <a href="https://github.com/marktopper/checklist.marktopper.com/blob/main/readiness/README.md#rendered-build-worker" target="_blank" rel="noopener noreferrer">Playwright and axe worker</a> on a trusted local build you control. Import its private summary below. Browser results stay separate from the public badge.</p>'+
+      '<form data-submit="releaseEvidence-importReport" ><label class="field">Browser report · 256 KiB maximum<input name="report" type="file" accept=".json,application/json" required></label>'+
       '<button class="primary">Import browser summary</button></form></details>';
   }
   function documentForm() {
     return '<details class="file-review"><summary>Review public documents on this device</summary>'+
       '<p>Choose an authorized local copy. No files are uploaded. Neither document grants permission to test a site. Publication and legal decisions require human review.</p>'+
-      '<form onsubmit="event.preventDefault();releaseEvidence.review(this)">'+
-      '<label class="field">Document<select name="documentType" onchange="releaseEvidence.fileMode(this.form)">'+
+      '<form data-submit="releaseEvidence-review">'+
+      '<label class="field">Document<select name="documentType" data-change="releaseEvidence-fileMode">'+
       Object.entries(docTypes).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join("")+
-      '</select></label><label class="field">Observed status<select name="observed" onchange="releaseEvidence.fileMode(this.form)">'+
+      '</select></label><label class="field">Observed status<select name="observed" data-change="releaseEvidence-fileMode">'+
       '<option value="supplied">I have a local copy</option><option value="missing">Missing</option><option value="blocked">Blocked</option><option value="unreachable">Inaccessible</option><option value="unknown">Unverified</option></select></label>'+
       '<label class="field" hidden>Intended canonical URL<input type="url" name="canonical" placeholder="Uses the project URL"></label>'+
       '<label class="field">UTF-8 text up to 64 KiB or XML up to 512 KiB<input name="documentFile" type="file" accept=".txt,.xml,text/plain,application/xml"></label>'+
@@ -229,11 +240,11 @@ const releaseEvidence = (() => {
   }
   function view() {
     renderedFor=binding();
-    return '<div class="title"><h1>Release evidence</h1><button onclick="go(3)">Edit release</button></div>'+
+    return '<div class="title"><h1>Release evidence</h1><button data-click="go" data-arg="3">Edit release</button></div>'+
       '<p>Review supporting observations for this build. Only your manual decisions count toward the main checklist.</p>'+
       (web()?documentForm()+originalForm()+reportForm():"")+ownerReports.form()+
-      '<div class="filters"><input id="evidence-search" type="search" aria-label="Find evidence" placeholder="Find evidence" oninput="releaseEvidence.update()">'+
-      '<select aria-label="Evidence status" id="evidence-state" onchange="releaseEvidence.update()"><option value="">All statuses</option>'+
+      '<div class="filters"><input id="evidence-search" type="search" aria-label="Find evidence" placeholder="Find evidence" data-input="releaseEvidence-update">'+
+      '<select aria-label="Evidence status" id="evidence-state" data-change="releaseEvidence-update"><option value="">All statuses</option>'+
       Object.entries(labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select></div>'+
       '<p role="status" id="evidence-count"></p><div id="evidence-list"></div>';
   }
@@ -250,7 +261,7 @@ const releaseEvidence = (() => {
     const all=results();
     const display=all.filter(({item,status:s})=>(!status||s===status) &&
       [item.id,item.label,item.expected,item.section].some(v=>v.toLowerCase().includes(key)));
-    $("#evidence-count").textContent=display.length+" of "+all.length+" observations · "+all.filter(r=>r.measured).length+" current measurements";
+    $("#evidence-count").textContent=display.length+" of "+all.length+" observations · "+all.filter(r=>r.measured).length+" current measurements · "+all.filter(r=>r.rendered.length && !r.measured).length+" partial browser measurements";
     const groups = new Map();
     for(const row of display){
       if(!groups.has(row.item.section)) groups.set(row.item.section,[]);
@@ -258,7 +269,7 @@ const releaseEvidence = (() => {
     }
     root.innerHTML=[...groups].map(([heading,items])=>'<section><h2>'+esc(heading)+'</h2>'+items.map(detail).join("")+'</section>').join("") || "<p>No matching evidence.</p>";
   }
-  function detail({item,finding,status,stale,source,time,build,alternatives,conflict,remaining}) {
+  function detail({item,finding,status,stale,source,time,build,alternatives,conflict,remaining,rendered}) {
     const anchor=item.platform==="Mobile and tablet" && !state.platforms.some(p=>p==="ios" || p==="android") ? "10-4" : item.anchor;
     const [section]=anchor.split("-");
     const warning=stale?"Historical or unverified · Observed "+esc(labels[finding.status])+" · ":"";
@@ -270,13 +281,14 @@ const releaseEvidence = (() => {
       esc(finding?.details || "No observation yet. Review the indicated requirement and record the result on its checklist row.")+'</p>'+
       (finding?'<p>'+esc(build || "Unversioned")+" · "+esc(time?new Date(time).toLocaleString():"Time unavailable")+
       " · "+esc(finding.scope || "Submitted page")+'</p>':"")+
+      (rendered.length?'<p><b>Rendered markup measured</b> · '+rendered.map(r=>esc(r.profile)+" "+esc(labels[r.status])).join(", ")+'. Confirm accessibility and meaning separately.</p>':"")+
       (remaining.length?'<p>Awaiting owner evidence for '+esc(remaining.join(", "))+'.</p>':"")+
       (conflict?'<p class="warn">Conflicting results. Compare the profiles and sources before confirming.</p>':"")+
       alternatives.map(r=>'<p>'+(r.stale?"Historical · ":"")+esc(r.scope || r.source)+" · "+esc(r.build || "Unversioned")+" · "+
         esc(r.time?new Date(r.time).toLocaleString():"No time")+" · "+esc(r.status)+" · "+esc(r.details)+'</p>').join("")+
       '<p>'+esc(item.impact)+' '+esc(item.uncertainty)+'</p>'+
       '<p>'+esc(item.remediation)+'</p><footer><a target="_blank" rel="noopener noreferrer" href="'+esc(item.guide)+'">Free guide ↗</a>'+
-      '<button onclick="openGroup('+section+',&quot;'+anchor+'&quot;)">Review checklist row</button></footer>'+
+      '<button data-click="group" data-arg="'+section+'" data-anchor="'+anchor+'" >Review checklist row</button></footer>'+
       recommendations.advice(item,finding && {...finding,source},stale || conflict)+'</details>';
   }
   function openItem(id) {

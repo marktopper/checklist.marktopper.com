@@ -1230,14 +1230,14 @@ function projectOptions() {
 function renderShell() {
   const available = project && state.platforms.length;
   const destination = (i, label, symbol, style = "") =>
-    `<button class="${style} ${page === i ? "active" : ""}" ${page === i ? 'aria-current="page"' : ""} onclick="go(${i})" ${available || i === 4 ? "" : "disabled"}>${icon(symbol)}${label}</button>`;
+    `<button class="${style} ${page === i ? "active" : ""}" ${page === i ? 'aria-current="page"' : ""} data-click="go" data-arg="${i}" ${available || i === 4 ? "" : "disabled"}>${icon(symbol)}${label}</button>`;
   const review = destination(6, "Review card", "tag");
-  const help = `<button aria-label="Help" onclick="$('dialog').showModal()">${icon("circle-help")}</button>`;
+  const help = `<button aria-label="Help" data-click="help">${icon("circle-help")}</button>`;
   document.body.classList.toggle("creating", page === 4);
   $("aside").innerHTML =
     `<div class="brand"><b aria-hidden="true">✓✓</b>Checklist</div>
-    <div class="picker ${projects.length ? "" : "empty"}">${icon("orbit", 28)}<select aria-label="Project" onchange="this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value))">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div>
-    <div class="phone-action">${page === 4 ? help : `<button aria-label="New release" onclick="go(4)">${icon("plus")}</button>`}</div>
+    <div class="picker ${projects.length ? "" : "empty"}">${icon("orbit", 28)}<select aria-label="Project" data-change="project">${projectOptions()}</select>${icon("chevrons-up-down", 16)}</div>
+    <div class="phone-action">${page === 4 ? help : `<button aria-label="New release" data-click="go" data-arg="4">${icon("plus")}</button>`}</div>
     <nav aria-label="Release">
       ${pages.map((t, i) => destination(i,t,["house", "square-check-big", "radio", "settings"][i])).join("")}
       ${destination(5,"Evidence","layers")}
@@ -1249,7 +1249,7 @@ function renderShell() {
     `<div>${page === 4 ? "New release" : esc(project.name) + "　/　" + state.platforms.map((t) => types[t]).join(", ") + "　/　<b>" + esc(state.fields.version || "Draft") + "</b>"}</div>
     <span class="phone-action">${review}</span>
     <span class="phone-version">${page === 4 ? "" : esc(state.fields.version || "Draft")}</span>
-    <button class="save-state" onclick="if(page!==4&&dirty.has(project.id))persist(project,true)">${icon("cloud-check")}<span id="saved"></span></button>${help}`;
+    <button class="save-state" data-click="saveDirty">${icon("cloud-check")}<span id="saved"></span></button>${help}`;
   statusBar();
 }
 function render() {
@@ -1263,8 +1263,8 @@ function render() {
   if (page === 6) reviewCards.draw();
 }
 function onboarding() {
-  return `<div class="title"><h1>New release</h1><button onclick="$('#import').click()">${icon("upload",18)}Import JSON</button></div>
-  ${location.protocol === "file:" ? '<p class="hint">Website scans need the Laravel server. Open the hosted Checklist or choose platforms below for an offline checklist.</p>' : `<form class="quick-site" onsubmit="event.preventDefault();quickScan(this.elements.address.value)">
+  return `<div class="title"><h1>New release</h1><button data-click="import">${icon("upload",18)}Import JSON</button></div>
+  ${location.protocol === "file:" ? '<p class="hint">Website scans need the Laravel server. Open the hosted Checklist or choose platforms below for an offline checklist.</p>' : `<form class="quick-site" data-submit="quickScan">
     <h2>${icon("globe",25)}Scan a website</h2>
     <p>Enter a public page to start your website checklist.</p>
     <div><input name="address" aria-label="Website URL" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="none" required maxlength="2048" placeholder="example.com">
@@ -1272,18 +1272,56 @@ function onboarding() {
     <small>Only scan where permitted. We check robots.txt and the exact HTTPS page. Never enter private or signed links.</small>
   </form>`}`;
 }
+function websitePreferences(fields) {
+  const options = [
+    ["indexIntent","Search visibility",["Indexable","Exclude from search"]],
+    ["pageKind","Page type",["Public content","Web application","Authenticated content"]],
+    ["videoIntent","Video with speech",["Expected","None"]],
+  ];
+  return `<details id="website-preferences"><summary>Website checks</summary>
+    <p>These preferences guide your private review. They do not change the public badge. Scan public pages only.</p>
+    ${options.map(([key,label,values])=>`<label class="field">${label}<select name="${key}">
+      <option value="">Decide later</option>${values.map(v=>`<option ${fields[key]===v?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}
+    <label class="field">Supported language tags<input name="siteLanguages" maxlength="100" placeholder="en, da, de" value="${esc(fields.siteLanguages)}"></label></details>`;
+}
+
+function projectAssessment(report) {
+  const f=state.fields, rows=[];
+  const observed=key=>report.checks.find(c=>c.key===key);
+  const add=(name,ok,advice)=>rows.push(`<li><strong>${name} · ${ok==null?"Review":ok?"Matches":"Check"}</strong> ${advice}</li>`);
+  if(f.indexIntent) {
+    const rule=observed("c002")?.evidence;
+    add("Search visibility",["excluded","unrestricted"].includes(rule)? (rule==="excluded")===(f.indexIntent==="Exclude from search"):null,
+      "Compare robots directives with your intended audience. Crawlers may have separate rules.");
+  }
+  if(f.pageKind==="Authenticated content") add("Private content",null,"Keep authenticated pages out of public scans. Verify access and caching in an owner test.");
+  if(f.pageKind==="Web application") add("Web application metadata",observed("c011")?.evidence==="web-application"?true:null,"Check WebApplication type, name, platform and URL in JSON-LD.");
+  if(f.pageKind==="Public content") add("Public metadata",["c001","description","c006"].every(k=>observed(k)?.status==="pass"),"Review canonical, description and sharing fields.");
+  if(f.siteLanguages?.trim()){
+    const lang=observed("language")?.evidence;
+    add("Page language",lang?f.siteLanguages.toLowerCase().split(/[,\s]+/).includes(lang):null,"Match the declared language to one of your supported tags and proofread each locale.");
+  }
+  if(f.videoIntent){
+    const status=observed("c061")?.status;
+    add("Video captions in original HTML",!status?null:status==="not_applicable"?(f.videoIntent==="None"?true:null):status==="warning"&&f.videoIntent==="Expected"?false:null,"Check rendered video, spoken content and caption accuracy.");
+  }
+  return `<details class="project-assessment"><summary>Project preferences · private</summary>
+    ${rows.length?`<ul>${rows.join("")}</ul>`:"<p>Set search visibility, page type, languages and video expectations.</p>"}
+    <button data-click="go" data-arg="3">Edit website checks</button></details>`;
+}
+
 function setup(edit) {
   if (edit) settingsSnapshot = generalValues();
   const d = edit ? state : blankState();
   draft = structuredClone(d);
-  return `${edit ? "" : onboarding()}<form class="release-form" onsubmit="createRelease(event,${edit})">
+  return `${edit ? "" : onboarding()}<form class="release-form" data-submit="createRelease" data-arg="${edit}">
   ${edit ? '<h2>What are you releasing?</h2><p class="platform-help">Select one or more platforms.</p>' :
     '<h2>Plan an app or custom release</h2><p class="platform-copy">Choose one or more platforms to set up a checklist without scanning.</p>'}<div class="tiles">${Object.entries(
     types,
   )
     .map(
       ([k, t], i) =>
-        `<label><input type="checkbox" name="platform" value="${k}" onchange="syncTypes()" ${d.platforms.includes(k) ? "checked" : ""}><span aria-hidden="true">${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
+        `<label><input type="checkbox" name="platform" value="${k}" data-change="syncTypes" ${d.platforms.includes(k) ? "checked" : ""}><span aria-hidden="true">${icon(["laptop", "smartphone", "smartphone", "monitor", "tablet"][i], 74)}${i === 2 ? "<em>●●</em>" : ""}</span>${t}</label>`,
     )
     .join("")}</div>
  <div class="split"><section><h2>Release details</h2>${[
@@ -1298,8 +1336,9 @@ function setup(edit) {
        `<label class="field" id="f-${key}" ${key === "url" && !d.platforms.includes("website") ? "hidden" : ""}>${title}<input name="${key}" type="${key === "date" ? "date" : key === "url" ? "url" : "text"}" maxlength="${key === "url" ? 2048 : 100}" value="${esc(key === "url" ? d.websiteUrl : d.fields[key])}" placeholder="${{ product: "Project name", version: "2.4", owner: "Your name", url: "https://example.com" }[key] || ""}" ${key === "product" ? "required" : ""}></label>`,
    )
    .join("")}
+ ${websitePreferences(d.fields)}
  ${edit ? ["decision", "decision-maker", "release-window"].map((k) => `<label class="field">${k.replace("-", " ")}<input name="${k}" value="${esc(d.fields[k])}"></label>`).join("") + `<label class="field">Exceptions<textarea name="exceptions">${esc(d.fields.exceptions)}</textarea></label>` + releaseEvidence.profile() : ""}</section><section class="summary"><h2>Your checklist</h2><div class="paper">${icon("square-check-big", 84)}${icon("pencil", 68)}</div><div id="counts">${summary()}</div></section></div>
- <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" onclick="go(0)">Cancel</button>' : ""}</footer></form>`;
+ <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" data-click="go" data-arg="0">Cancel</button>' : ""}</footer></form>`;
 }
 function summary() {
   let r = rows(draft),
@@ -1324,6 +1363,7 @@ function syncTypes() {
   }
   $("#counts").innerHTML = summary();
   $("#f-url").hidden = !draft.platforms.includes("website");
+  $("#website-preferences").hidden = $("#f-url").hidden;
   $("#f-url input").disabled = $("#f-url").hidden;
 
 }
@@ -1388,12 +1428,12 @@ function createRelease(e, edit) {
     )
   )
     return;
-  const priorScope = scopeChecks.scope(d);
+  const priorScope = scopeChecks.scope(d,false);
   d.platforms = draft.platforms;
   for (let [k, v] of data)
     if (!["platform", "url"].includes(k)) d.fields[k] = v.trim();
   if (edit) {
-    if (priorScope !== scopeChecks.scope(d)) d.fields["scope-revision"] = uid();
+    if (priorScope !== scopeChecks.scope(d,false)) d.fields["scope-revision"] = uid();
     project.name = name;
     if (!d.websiteScan) runs.delete(project.id);
     persist(project, true);
@@ -1480,7 +1520,7 @@ function submitScan(input) {
   start(requested);
 }
 function scanForm() {
-  return `<form class="scan" onsubmit="event.preventDefault();submitScan(this.elements.targetUrl)">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (staleReport(state.websiteReport) ? "Historical · " : "Last completed scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form><small>Check a public HTTPS page only where ordinary automated reads are permitted. Requests are limited to /robots.txt and this exact page. No redirects, scripts or linked resources.</small>`;
+  return `<form class="scan" data-submit="submitScan">${icon("globe")}<input aria-label="Website URL" name="targetUrl" type="url" required placeholder="https://example.com" value="${esc(state.websiteUrl)}"><button class="primary">${icon("play")}${state.websiteScan ? "View scan" : "Run scan"}</button>${state.websiteReport ? "<small>" + (staleReport(state.websiteReport) ? "Historical · " : "Last completed scan · ") + esc(new Date(state.websiteReport.checked_at_unix * 1000).toLocaleString()) + "</small>" : ""}</form><small>Check a public HTTPS page only where ordinary automated reads are permitted. Requests are limited to /robots.txt and this exact page. No redirects, scripts or linked resources.</small>`;
 }
 function overview() {
   const rs = rows(),
@@ -1492,22 +1532,22 @@ function overview() {
       ...results.filter(attention).map(r=>({evidenceId:r.item.id,label:r.item.label})),
       ...(web() ? retainedFindings().filter(c=>attention(c) && (c.stale || (!seen.has(c.key) && !/^c\d{3}$/.test(c.key)))) : []),
     ];
-  return `<div class="title"><h1>Release overview</h1><button onclick="backup()">${icon("download")}Export</button></div>${web() ? scanForm() : ""}
+  return `<div class="title"><h1>Release overview</h1><button data-click="backup">${icon("download")}Export</button></div>${web() ? scanForm() : ""}
  ${web() && state.fields["target-redacted"]==="yes"?"<p class='warn'>Private URL components were removed. Review the public address in Settings and reconfirm website decisions.</p>":""}
- ${web() && state.websiteAttempt && !state.websiteScan ? '<p class="warn">Last attempt incomplete. Earlier results may be stale. <button onclick="go(2)">Review attempt</button></p>' : ""}
- <div class="evidence-link"><div>${icon("layers")}<b>Release evidence</b><small>Check release details and review local reports.</small></div><button onclick="go(5)">View evidence →</button></div>
+ ${web() && state.websiteAttempt && !state.websiteScan ? '<p class="warn">Last attempt incomplete. Earlier results may be stale. <button data-click="go" data-arg="2">Review attempt</button></p>' : ""}
+ <div class="evidence-link"><div>${icon("layers")}<b>Release evidence</b><small>Check release details and review local reports.</small></div><button data-click="go" data-arg="5">View evidence →</button></div>
  <div class="split overview-sections"><section><h2>Categories</h2>${groups()
    .map((s) => {
      const g = rs.filter((r) => r.s.i === s.i);
-     return `<button class="group" onclick="openGroup(${s.i})">${icon(symbols[s.i])}<b>${esc(s.title)}</b>${bar(count(g), g.length)}<span>${count(g)}/${g.length}</span>${icon("chevron-right", 17)}</button>`;
+     return `<button class="group" data-click="group" data-arg="${s.i}">${icon(symbols[s.i])}<b>${esc(s.title)}</b>${bar(count(g), g.length)}<span>${count(g)}/${g.length}</span>${icon("chevron-right", 17)}</button>`;
    })
    .join("")}</section>
  <div><section class="score"><div class="ring" style="--pct:${pct}%"><b>${pct}%</b></div>${n} of ${rs.length} confirmed</section><section><h2>Needs attention</h2>${
    issues
      .map((c) => {
-       if (c.evidenceId) return `<button class="issue" onclick="releaseEvidence.openItem('${c.evidenceId}')">${icon("triangle-alert")}${esc(c.label)}</button>`;
+       if (c.evidenceId) return `<button class="issue" data-click="releaseEvidence-openItem" data-arg="${c.evidenceId}">${icon("triangle-alert")}${esc(c.label)}</button>`;
        const r = rs.find((r) => observations[r.id]?.includes(c.key));
-       return `<button class="issue" onclick="${r ? "openGroup(" + r.s.i + ",&quot;" + r.id + "&quot;)" : "go(2)"}">${icon("triangle-alert")}${esc(c.label)}</button>`;
+       return `<button class="issue" data-click="${r ? 'group':'go'}" data-arg="${r ? r.s.i : 2}" data-anchor="${r?.id || ''}">${icon("triangle-alert")}${esc(c.label)}</button>`;
      })
      .join("") ||
    "<p>" +
@@ -1515,10 +1555,10 @@ function overview() {
        ? "Run a scan to see findings."
        : "No current warnings in the available evidence. Review missing evidence separately.") +
      "</p>"
- }<button class="issue" onclick="go(1)">${icon("hand")}${rs.length - n} checks remaining</button></section></div></div>`;
+ }<button class="issue" data-click="go" data-arg="1">${icon("hand")}${rs.length - n} checks remaining</button></section></div></div>`;
 }
 function list() {
-  return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" oninput="query=this.value;drawList()"><select aria-label="Category" id="category" onchange="category=this.value;drawList()"></select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" onclick="mode=mode===this.dataset.mode?'All':this.dataset.mode;drawList()">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
+  return `<div class="title"><h1>Release checklist</h1><div id="progress"></div></div><div class="split work"><div><div class="filters"><input type="search" aria-label="Search checks" placeholder="Search checks" data-input="search"><select aria-label="Category" id="category" data-change="category"></select>${["Manual", "Automated"].map((m) => `<button data-mode="${m}" data-click="mode">${m}</button>`).join("")}</div><div id="items"></div></div><section id="detail"></section></div>`;
 }
 const stackedChecks = matchMedia("(max-width: 980px)");
 stackedChecks.addEventListener("change", () => {
@@ -1550,8 +1590,8 @@ function checkRow(r) {
   const label = r.id === "5-4" ? "Set up error monitoring" : r.text;
   const modeLabel = r.auto ? "Scan + review" : "Manual";
   return `<div class="row ${active ? "chosen" : ""}">
-    <label class="confirm-target"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${currentCheck(r.id) ? "checked" : ""} onchange="toggleCheck('${r.id}')"></label>
-    <button data-check="${r.id}" ${stacked ? `aria-expanded="${active}"` : ""} onclick="selectCheck('${r.id}')">
+    <label class="confirm-target"><input type="checkbox" aria-label="Confirm ${esc(r.text)}" ${currentCheck(r.id) ? "checked" : ""} data-change="toggleCheck" data-arg="${r.id}"></label>
+    <button data-check="${r.id}" ${stacked ? `aria-expanded="${active}"` : ""} data-click="selectCheck" data-arg="${r.id}">
       <span>${esc(label)}</span><small class="${r.auto ? "mixed" : ""}">${icon(r.auto ? "monitor" : "hand", 15)}${state.checks[r.id] && !currentCheck(r.id) ? "Reconfirm · " : ""}${modeLabel}</small>
       ${stacked ? icon(active ? "chevron-down" : "chevron-right",18) : "⋯"}
     </button></div>`;
@@ -1586,7 +1626,7 @@ function drawList() {
       .map((s) => {
         const g = visible.filter((r) => r.s.i === s.i);
         if (!g.length) return "";
-        return `<section class="bucket"><button class="heading" onclick="closed.has(${s.i})?closed.delete(${s.i}):closed.add(${s.i});drawList()">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map(checkRow).join("")}</section>`;
+        return `<section class="bucket"><button class="heading" data-click="collapse" data-arg="${s.i}">${icon("chevron-" + (closed.has(s.i) ? "right" : "down"))}${s.title}<span>${count(g)} / ${g.length}</span></button>${closed.has(s.i) ? "" : g.map(checkRow).join("")}</section>`;
       })
       .join("") || "No checks match your filters.";
   detail.hidden = stackedChecks.matches && !expandedCheck;
@@ -1604,13 +1644,13 @@ function drawList() {
    .join("")}
  ${r.id === "5-4" ? "<h3>Steps</h3><ol><li>Connect your app to an error monitoring service.</li><li>Trigger a test error and verify the team receives an alert.</li></ol>" : ""}
  ${tool && !currentCheck(selected) ? `<h3>Free guide</h3><a class="resource" target="_blank" rel="noopener noreferrer" href="${tool.href}">${tool.label} ↗</a>` : ""}
- <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" oninput="state.fields['note-'+selected]=this.value;persist()">${esc(state.fields["note-" + selected])}</textarea><button class="primary" onclick="toggleCheck(selected)">${icon("check")}${currentCheck(selected) ? "Reopen check" : "Confirm check"}</button>`;
+ <h3>Evidence / notes</h3><textarea aria-label="Evidence" placeholder="Add a link or note" data-input="note">${esc(state.fields["note-" + selected])}</textarea><button class="primary" data-click="toggleSelected">${icon("check")}${currentCheck(selected) ? "Reopen check" : "Confirm check"}</button>`;
 }
 function toggleCheck(id) {
   state.checks[id] = !currentCheck(id);
   if (state.checks[id]) {
     state.fields["confirmed-"+id] = state.fields.version || "";
-    state.fields["scope-"+id] = scopeChecks.confirmationScope(state);
+    state.fields["scope-"+id] = scopeChecks.decisionScope(state);
   } else {
     delete state.fields["confirmed-"+id];
     delete state.fields["scope-"+id];
@@ -1625,7 +1665,7 @@ function toggleCheck(id) {
 
 function settings() {
   return (
-    `<h1>Project settings</h1><div class="tabs">${["General", "Scanning", "Data & privacy"].map((t, i) => `<button class="${tab === i ? "on" : ""}" onclick="tab=${i};render()">${t}</button>`).join("")}</div>` +
+    `<h1>Project settings</h1><div class="tabs">${["General", "Scanning", "Data & privacy"].map((t, i) => `<button class="${tab === i ? "on" : ""}" data-click="tab" data-arg="${i}">${t}</button>`).join("")}</div>` +
     (tab === 0
       ? setup(true)
       : `
@@ -1662,8 +1702,8 @@ function settings() {
               `<label class="pref"><span><b>${l}</b><p>${h}</p></span><input type="checkbox" id="${k}" ${(state[k] ?? ["auto", "reports", "expand"].includes(k)) ? "checked" : ""}></label>`,
           )
           .join("")}</section>
-${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button onclick="backup()">${icon("download")}Export JSON</button><button onclick="$('#import').click()">${icon("upload")}Import JSON</button></footer><button class="danger" onclick="resetProject()">Reset project</button></section>${publicScores.management()}` : "<p>Scans inspect one public page. Avoid private and signed URLs. Server results expire after one hour. Local copies stay on this device.</p>"}</div>
-<section class="device"><h2>Saved on this device</h2>${icon("laptop", 108)}<p>${icon("orbit")}${esc(project.name)}</p><p>${icon("globe")}${state.platforms.map((t) => types[t]).join(", ")}</p><p>${icon("tag")}${esc(state.fields.version)}</p><p>${icon("clock")}${dirty.has(project.id) ? "Unsaved changes" : esc(new Date(project.updatedAt).toLocaleString())}</p><p class="warn">Clearing site data removes your saved projects from this browser.</p></section></div><footer><button class="primary" onclick="saveSettings()">Save changes</button></footer>`)
+${tab === 2 ? `<section><h2>Project files</h2><p>Back up your project or move it to another device using a JSON file.</p><footer><button data-click="backup">${icon("download")}Export JSON</button><button data-click="import">${icon("upload")}Import JSON</button></footer><button class="danger" data-click="resetProject">Reset project</button></section>${publicScores.management()}` : "<p>Scans inspect one public page. Avoid private and signed URLs. Server results expire after one hour. Local copies stay on this device.</p>"}</div>
+<section class="device"><h2>Saved on this device</h2>${icon("laptop", 108)}<p>${icon("orbit")}${esc(project.name)}</p><p>${icon("globe")}${state.platforms.map((t) => types[t]).join(", ")}</p><p>${icon("tag")}${esc(state.fields.version)}</p><p>${icon("clock")}${dirty.has(project.id) ? "Unsaved changes" : esc(new Date(project.updatedAt).toLocaleString())}</p><p class="warn">Clearing site data removes your saved projects from this browser.</p></section></div><footer><button class="primary" data-click="saveSettings">Save changes</button></footer>`)
   );
 }
 function saveSettings() {
@@ -1815,29 +1855,29 @@ const publicScores = (() => {
   function links(r) {
     if (r.pending) return `<div class="published-score"><strong>${esc(r.url)}</strong>
       <p>Publication unconfirmed. <a href="/scores/${r.id}" target="_blank" rel="noopener noreferrer">Check public link ↗</a></p>
-      <button onclick="publicScores.remove(this,'${r.id}')">Remove public score</button></div>`;
+      <button data-click="publicScores-remove" data-arg="${r.id}">Remove public score</button></div>`;
     const page = location.origin + "/scores/" + r.id;
     const markdown = "[![Website scan](" + location.origin + "/badges/" + r.id + ".svg)](" + page + ")";
     return `<div class="published-score"><strong>${esc(r.url)}</strong>
       <p><a href="${esc(page)}" target="_blank" rel="noopener noreferrer">Verify public score ↗</a></p>
-      <label>README Markdown<textarea readonly onclick="this.select()">${esc(markdown)}</textarea></label>
+      <label>README Markdown<textarea readonly data-click="this-select">${esc(markdown)}</textarea></label>
       <details class="daily-score"><summary>Daily rescans</summary>
         <p>As site owner, add this response header to the exact page. Run a new scan, update the public score, then enable within one hour.</p>
         <code>X-Checklist-Rescan: daily=${r.id}</code>
         <p>We check robots.txt and this page once a day and publish the new totals. A failed scan or missing header pauses updates. Check the verification page for the current schedule.</p>
-        <button onclick="publicScores.schedule(this,'${r.id}',true)">Enable daily rescans</button>
-        <button onclick="publicScores.schedule(this,'${r.id}',false)">Stop rescans</button>
+        <button data-click="publicScores-schedule-start" data-arg="${r.id}">Enable daily rescans</button>
+        <button data-click="publicScores-schedule-stop" data-arg="${r.id}">Stop rescans</button>
         <p role="status"></p>
       </details>
-      <button onclick="publicScores.copy(this)">Copy badge</button>
-      <button class="danger" onclick="publicScores.remove(this,'${r.id}')">Remove public score</button></div>`;
+      <button data-click="publicScores-copy">Copy badge</button>
+      <button class="danger" data-click="publicScores-remove" data-arg="${r.id}">Remove public score</button></div>`;
   }
   function panel() {
     if (location.protocol === "file:") return "";
     const prior = saved().find(r=>samePageTarget(r.url,state.websiteUrl));
     return `<div class="publication"><h3>Verified README badge</h3>
       <p>Publish the exact page URL, scan time and totals. Anyone with the link can see them. Republish here after a new scan to update the same badge. Keep this browser’s data to manage it.</p>
-      ${receipt()? `<button onclick="publicScores.publish(this)">${prior?"Update public score":"Publish verified score"}</button>`
+      ${receipt()? `<label><input type="checkbox" name="findings"> Include check names and statuses on the public page and future daily updates</label><button data-click="publicScores-publish">${prior?"Update public score":"Publish verified score"}</button>`
         : "<p>Run a new scan and publish from this tab within one hour.</p>"}
       ${prior?links(prior):""}</div>`;
   }
@@ -1848,7 +1888,8 @@ const publicScores = (() => {
   async function publish(button) {
     const t = receipt();
     if (!t) return notify("Run a fresh website scan in this tab.");
-    if (!confirm("Publish this exact URL, UTC scan time and score counts to anyone with the link?\n\n"+t.url+"\n\nThis replaces any score published here for this URL. It stays public until removed. Keep this browser’s data to manage it.")) return;
+    const findings = button.closest(".publication").querySelector("[name=findings]").checked;
+    if (!confirm("Publish this exact URL, UTC scan time, coverage and score counts"+(findings?", including individual check names and statuses on this and future daily updates":"")+" to anyone with the link?\n\n"+t.url+"\n\nThis replaces any score published here for this URL. It stays public until removed. Keep this browser’s data to manage it.")) return;
     button.disabled = true;
     const bucket = store();
     try {
@@ -1865,7 +1906,7 @@ const publicScores = (() => {
       const result = await api("/api/v2/scans/"+encodeURIComponent(t.id)+"/publish",{
         method:"POST", headers:{Accept:"application/json","Content-Type":"application/json",
           Authorization:"Bearer "+t.token,"X-Publication-Key":r.key},
-        body:JSON.stringify({publish:true,url:t.url,time:t.time})
+        body:JSON.stringify({publish:true,url:t.url,time:t.time,...(findings?{findings:true}:{})})
       });
       if (result.id!==r.id) throw Error();
       if (store()!==bucket || !localStorage.getItem(bucket+r.id)) return;
@@ -1940,6 +1981,7 @@ function scanReadiness() {
   const total = passed + fixes.length;
   if (!total || checks.some(c => c.key === "source" && c.status === "unavailable")) return null;
   return {
+    coverage: Math.round(100 * total / checks.filter(c=>c.key!=="daily_rescan" && c.status!=="not_applicable").length),
     percent: Math.floor(100 * passed / total), passed, total, excluded: checks.length - total,
     date: new Date(report.checked_at_unix * 1000).toISOString().slice(0,10)
   };
@@ -1961,16 +2003,17 @@ function scanSummary(report) {
   const unavailable = '<p class="hint">No score available. A current scan with usable page results is required.</p>';
   if (!score && !fixes.length) return unavailable;
   const top = fixes.slice(0,3).map(({check,index,rank,advice}) =>
-    `<li><button onclick="showFinding(${index})"><span><small>${["Fix first","High priority","Normal priority"][rank]}</small>
+    `<li><button data-click="showFinding" data-arg="${index}"><span><small>${["Fix first","High priority","Normal priority"][rank]}</small>
     <b>${esc(check.label)}</b>${esc(advice)}</span>${icon("chevron-right",18)}</button></li>`).join("");
   return `<section class="scan-summary">
     ${score ? `<div class="scan-grade"><div class="ring" style="--pct:${score.percent}%"><b>${score.percent}%</b></div>
       <div><h2>Website readiness</h2><strong>${score.passed} of ${score.total} scored checks passed</strong>
-      <p>One page · Warnings and failures count against the score. ${score.excluded} other results excluded. Manual review still required.</p></div>
-      <button class="primary" onclick="previewScore()">${icon("tag",18)}Share score</button></div>` : unavailable}
+      <p>${score.coverage}% automated coverage of applicable response checks · Warnings and failures count against the score. ${score.excluded} other results excluded. Manual review still required.</p></div>
+      <button class="primary" data-click="previewScore">${icon("tag",18)}Share score</button></div>` : unavailable}
     ${top ? `<h2>Prioritized fixes</h2><p>Page errors and blockers come first, followed by core page and browser checks. Select a fix to see the finding.</p>
-    <ol>${top}</ol>${fixes.length>3 ? `<button onclick="filter='Attention';render();document.getElementById('findings').scrollIntoView()">View all ${fixes.length} issues</button>` : ""}` :
+    <ol>${top}</ol>${fixes.length>3 ? `<button data-click="attention">View all ${fixes.length} issues</button>` : ""}` :
     "<p>No automated warnings or failures. Review the remaining checks before release.</p>"}
+    ${projectAssessment(report)}
     ${score ? publicScores.panel() : ""}
   </section>`;
 }
@@ -1991,7 +2034,7 @@ function previewScore() {
 }
 function live() {
   if (!web())
-    return '<h1>Live scan</h1><p>Choose Website in General settings to check a public URL.</p><button onclick="go(3)">Project settings</button>';
+    return '<h1>Live scan</h1><p>Choose Website in General settings to check a public URL.</p><button data-click="go" data-arg="3">Project settings</button>';
   const run = runs.get(project.id) || {},
     busy = state.websiteScan,
     report = busy ? null : state.websiteAttempt || state.websiteReport,
@@ -2002,10 +2045,10 @@ function live() {
         ? report.partial ? 2 : 4
         : -1;
   const kind = (c) =>
-    attention(c) ? "Attention" : c.status === "pass" ? "Passed" : c.status === "unavailable" ? "Unavailable" : "Manual";
+    c.key==="daily_rescan" ? "Info" : c.status==="not_applicable" ? "N/A" : c.status==="not_detected" ? "Not detected" : attention(c) ? "Attention" : c.status === "pass" ? "Passed" : c.status === "unavailable" ? "Unavailable" : "Manual";
   return `<div class="title"><h1>${busy ? "Scanning website" : report ? "Scan report" : "Live scan"}</h1>${busy ? '<strong id="elapsed"></strong>' : ""}</div>
- ${busy ? `<p>${icon("link")}${esc(stripQuery(state.websiteUrl))} <button onclick="stopTracking()">Cancel scan</button></p>` : scanForm()}
- ${run.error ? `<p class="warn">${esc(run.error)} <button onclick="retry()">Retry</button> ${busy ? '<button onclick="detachScan()">Stop tracking locally</button>' : ""}</p>` : ""}
+ ${busy ? `<p>${icon("link")}${esc(stripQuery(state.websiteUrl))} <button data-click="stopTracking">Cancel scan</button></p>` : scanForm()}
+ ${run.error ? `<p class="warn">${esc(run.error)} <button data-click="retry">Retry</button> ${busy ? '<button data-click="detachScan">Stop tracking locally</button>' : ""}</p>` : ""}
  ${comparison(report)}${report?.previousPartial ? comparison(report, report.previousPartial) : ""}
  ${report?.partial && !run.error && report.outcome ? `<p class="warn">${esc(report.outcome)}</p>` : ""}
  ${report?.reserved ? `<p>${report.reserved === "robots" ? "/robots.txt" : "Submitted page"} · Read reserved, dispatch and response unconfirmed.</p>` : ""}
@@ -2018,7 +2061,7 @@ function live() {
      : `
  ${report?.partial ? "" : `<div class="bar"><i class="${busy ? "moving" : ""}" style="width:${Math.min(100, stage * 25 + 15)}%"></i></div><div class="steps">${["Queue", "Connection", "Page analysis", "Report"].map((t, i) => `<div>${i < stage ? icon("circle-check", 30) : i === stage ? '<i class="spin"></i>' : icon("circle", 30)}<b>${t}<small>${i < stage ? "Completed" : i === stage ? "In progress" : "Pending"}</small></b></div>`).join("")}</div>`}
  ${scanSummary(report)}
- <div class="split"><section id="findings"><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual", "Unavailable"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
+ <div class="split"><section id="findings"><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual", "Unavailable", "Not detected", "N/A", "Info"].filter(f=>!["Not detected","N/A","Info"].includes(f) || checks.some(c=>kind(c)===f)).map((f) => `<button class="${filter === f ? "primary" : ""}" data-click="filter" data-arg="${f}">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
  ${
    checks
      .filter((c) => filter === "All" || kind(c) === filter)
@@ -2346,3 +2389,85 @@ async function startChecklist() {
   cloud.ready();
 }
 startChecklist();
+
+// Delegate actions for dynamically rendered controls without executing markup.
+function handleControl(event) {
+  const control = event.target.closest?.('[data-'+event.type+']');
+  if (!control || (event.type === "toggle" && event.target !== control)) return;
+  if (event.type === "submit") event.preventDefault();
+  dispatchControl.call(control, event, control.dataset[event.type], control.dataset.arg);
+}
+function dispatchControl(event, action, arg) {
+  switch (action) {
+    case "help": $('dialog').showModal(); break;
+    case "project": this.value==='+'?go(4):activate(projects.find(p=>p.id===this.value)); break;
+    case "saveDirty": if(page!==4&&dirty.has(project.id))persist(project,true); break;
+    case "import": $('#import').click(); break;
+    case "quickScan": quickScan(this.elements.address.value); break;
+    case "createRelease": createRelease(event,arg === "true"); break;
+    case "syncTypes": syncTypes(); break;
+    case "submitScan": submitScan(this.elements.targetUrl); break;
+    case "backup": backup(); break;
+    case "releaseEvidence-openItem": releaseEvidence.openItem(arg); break;
+    case "search": query=this.value; drawList(); break;
+    case "category": category=this.value; drawList(); break;
+    case "mode": mode=mode===this.dataset.mode?'All':this.dataset.mode; drawList(); break;
+    case "toggleCheck": toggleCheck(arg); break;
+    case "selectCheck": selectCheck(arg); break;
+    case "collapse": closed.has(Number(arg))?closed.delete(Number(arg)):closed.add(Number(arg)); drawList(); break;
+    case "note": state.fields['note-'+selected]=this.value; persist(); break;
+    case "toggleSelected": toggleCheck(selected); break;
+    case "tab": tab=Number(arg); render(); break;
+    case "resetProject": resetProject(); break;
+    case "saveSettings": saveSettings(); break;
+    case "publicScores-remove": publicScores.remove(this,arg); break;
+    case "this-select": this.select(); break;
+    case "publicScores-schedule-start": publicScores.schedule(this,arg,true); break;
+    case "publicScores-schedule-stop": publicScores.schedule(this,arg,false); break;
+    case "publicScores-copy": publicScores.copy(this); break;
+    case "publicScores-publish": publicScores.publish(this); break;
+    case "showFinding": showFinding(Number(arg)); break;
+    case "previewScore": previewScore(); break;
+    case "attention": filter='Attention'; render(); document.getElementById('findings').scrollIntoView(); break;
+    case "stopTracking": stopTracking(); break;
+    case "retry": retry(); break;
+    case "detachScan": detachScan(); break;
+    case "filter": filter=arg; render(); break;
+    case "cloud-login": cloud.login(arg); break;
+    case "cloud-close": cloud.close(); break;
+    case "closeDialog": this.closest('dialog').close(); break;
+    case "reviewCards-save": reviewCards.save(); break;
+    case "reviewCards-draw": reviewCards.draw(); break;
+    case "reviewCards-copy": reviewCards.copy(); break;
+    case "reviewCards-download": reviewCards.download(false); break;
+    case "reviewCards-downloadAlt": reviewCards.download(true); break;
+    case "clearPreview": if(!this.open){this.querySelector('form').reset(); this.querySelector('pre').textContent=''}; break;
+    case "releaseEvidence-source": releaseEvidence.source(this); break;
+    case "releaseEvidence-importReport": releaseEvidence.importReport(this); break;
+    case "releaseEvidence-review": releaseEvidence.review(this); break;
+    case "releaseEvidence-fileMode": releaseEvidence.fileMode(this.form); break;
+    case "releaseEvidence-update": releaseEvidence.update(); break;
+    case "ownerReports-download": ownerReports.download(); break;
+    case "ownerReports-load": ownerReports.load(this); break;
+    case "ownerReports-remind": ownerReports.remind(); break;
+    case "ownerReports-remindAlt": ownerReports.remind(true); break;
+    case "go": go(Number(arg)); break;
+    case "group": openGroup(Number(arg),this.dataset.anchor || undefined); break;
+    case "recommend": recommendations.choose(arg,this.dataset.choice); break;
+
+    case "cloud":
+      switch (arg) {
+        case "open()": cloud.open(); break;
+        case "close()": cloud.close(); break;
+        case "sync()": cloud.sync(); break;
+        case "sync('restore')": cloud.sync("restore"); break;
+        case "createRepository()": cloud.createRepository(); break;
+        case "copyGuest()": cloud.copyGuest(); break;
+        case "logout()": cloud.logout(); break;
+        case "login('github')": cloud.login("github"); break;
+        case "login('google')": cloud.login("google"); break;
+      }
+  }
+}
+for (const type of ["click","change","input","submit","toggle"])
+  document.addEventListener(type, handleControl, type === "toggle");

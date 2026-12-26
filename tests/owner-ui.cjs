@@ -98,7 +98,7 @@ const origin="http://127.0.0.1:8000";
     await page.click("#create");
     await button("Evidence");
     for(let i=220;i<=228;i++)
-      assert.match(await page.locator("#evidence-c"+i+" button").first().getAttribute("onclick"),/10-4/);
+      assert.match(await page.locator("#evidence-c"+i+" button").first().getAttribute("data-anchor"),/10-4/);
     await page.locator("#evidence-c220 summary").click();
     await page.locator("#evidence-c220 button").first().click();
     assert.match(await page.locator(".row.chosen").textContent(),/Store compatibility/);

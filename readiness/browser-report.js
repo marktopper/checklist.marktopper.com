@@ -17,7 +17,7 @@ const browserReport = (() => {
     50:"accessible name issues",51:"form label issues",52:"contrast violations",
     53:"heading issues",54:"landmark issues",55:"ARIA issues",
     56:"unreached keyboard targets",57:"failed dialog focus transitions",
-    58:"targets needing a size or spacing review",72:"oversized images",73:"unreserved images",
+    58:"targets needing a size or spacing review",59:"missing or filename-like alternatives",60:"table header issues",61:"missing caption tracks",72:"oversized images",73:"unreserved images",
     74:"uncompressed large text responses",75:"cache policy mismatches",
     76:"font budget or fallback issues",77:"providers exceeding the approved budget",
   };
@@ -68,6 +68,8 @@ const browserReport = (() => {
       }
       if(![r.samples,r.issues,r.unknown].every(count) || r.issues+r.unknown>r.samples)
         throw Error("Each observation needs bounded, non-overlapping counts.");
+      if (r.absent===true && r.samples===0 && r.source==="browser" && [23,59,60,61,73].includes(r.id))
+        return {...entry,status:"not_applicable",details:"No matching elements in this screen’s main document. Review shadow roots separately."};
       const status=r.issues?([12,58,72].includes(r.id)?"warning":"fail"):
         !r.samples?"unavailable":r.unknown?"manual":"pass";
       return {...entry,status,details:r.issues+" "+criteria[r.id]+" in "+r.samples+" observations. "+

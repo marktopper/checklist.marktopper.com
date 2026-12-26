@@ -54,7 +54,7 @@ class PublicScoreController extends Controller
         abort_unless($request->input('publish') === true && $request->input('url') === $scan->url
             && ($r['checked_at_unix'] ?? null) === $request->input('time'), 422);
         $id = $this->identifier($scan->url, (string) $request->header('X-Publication-Key'));
-        $record = ScoreRecord::measure($scan, $id);
+        $record = ScoreRecord::measure($scan, $id, $request->input('findings') === true);
         abort_unless($record, 422);
         Cache::lock('publish:'.$id, 10)->block(3, function () use ($id, $scan, $record) {
             abort_if(Cache::has('revoked:'.$id), 409);
@@ -120,7 +120,9 @@ class PublicScoreController extends Controller
     {
         $r = $this->record($id);
 
-        return $r + ['percent' => intdiv(100 * $r['passed'], $r['total']),
+        $applicable = $r['total'] + $r['excluded'] - ($r['na'] ?? 0) - ($r['info'] ?? 0);
+
+        return $r + ['applicable' => $applicable, 'coverage' => (int) round(100 * $r['total'] / $applicable), 'percent' => intdiv(100 * $r['passed'], $r['total']),
             'historical' => $r['time'] < now()->timestamp - 86400,
             'date' => gmdate('Y-m-d H:i:s', $r['time']).' UTC', 'id' => $id];
     }

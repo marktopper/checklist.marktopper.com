@@ -54,7 +54,7 @@ const reviewCards = (() => {
     const unresolved=metrics.blockers+" blockers unresolved · "+metrics.open+" need attention";
     const score=options.score;
     const counts=score ? "Website readiness · "+score.percent+"% · "+score.passed+"/"+score.total+" passed" : options.counts ? evidence+" · "+manual : "Private review · totals withheld";
-    const status=score ? "One page · "+score.excluded+" excluded · Manual review required" : options.counts ? unresolved : "Review progress only";
+    const status=score ? score.coverage+"% coverage · "+score.excluded+" excluded · Manual review required" : options.counts ? unresolved : "Review progress only";
     const stamp=score ? "Self-reported automated scan · "+score.date+" UTC" : "Self-reported · selected checks · "+metrics.date;
     const words=[title,counts,status,stamp].join(" · ");
     const text=words+" · Check your own release "+home;
@@ -103,23 +103,23 @@ const reviewCards = (() => {
     return '<section><h2>Private progress</h2><p>'+m.evidenced+'/'+m.total+' evidenced · '+m.manual+'/'+m.manualTotal+
       ' manually confirmed · '+m.blockers+' unresolved blockers</p><p>'+changes+'</p>'+
       '<p class="milestones">'+badges.map(b=>'<span>'+esc(b)+'</span>').join(" ")+'</p>'+
-      '<button onclick="reviewCards.save()">Save review snapshot</button><details><summary>How progress works</summary>'+
+      '<button data-click="reviewCards-save">Save review snapshot</button><details><summary>How progress works</summary>'+
       '<p>Evidence counts current measurements, including failures. Blockers include unverified critical rows. The attention count overlaps blockers. Field and native metrics are excluded from fix and regression lists because device populations and windows can differ. Optional policy files never earn points. Web and file observations expire after 24 hours or a build change. Review imported evidence again.</p>'+
       '<p>Confirm every row in a platform or accessibility section on this build to earn its milestone. Lab budgets require five current passing observations for loading, layout, blocking, transfer and requests. Saving reviews for one and three distinct versions earns personal milestones. Recording the same version again replaces its snapshot. The last 24 snapshots stay local.</p></details></section>';
   }
   function view() {
     const m=current();
-    return '<div class="title"><h1>Review card</h1><button onclick="go(5)">Evidence</button></div>'+
+    return '<div class="title"><h1>Review card</h1><button data-click="go" data-arg="5">Evidence</button></div>'+
       '<div class="card-grid"><section><h2>Private preview</h2><p>Choose what to disclose. The card starts without identifiers, version or counts. Downloaded copies cannot be recalled.</p>'+
-      '<label class="field">Public label<input id="card-label" maxlength="35" autocomplete="off" placeholder="Release review" oninput="reviewCards.draw()"></label>'+
-      '<label><input id="card-version" type="checkbox" onchange="reviewCards.draw()"> Show version if it is short and uses simple characters</label>'+
-      (scanReadiness()?'<label><input id="card-score" type="checkbox" onchange="reviewCards.draw()"> Show website score and scan date instead of release counts</label>':"")+
-      '<label><input id="card-counts" type="checkbox" onchange="reviewCards.draw()"> Show counts and open blockers</label>'+
-      '<label><input id="card-social" type="checkbox" onchange="reviewCards.draw()"> Social image · 1200 × 630</label>'+
-      '<div id="card-preview"></div><label class="field">Copy format<select id="card-format" onchange="reviewCards.draw()">'+
+      '<label class="field">Public label<input id="card-label" maxlength="35" autocomplete="off" placeholder="Release review" data-input="reviewCards-draw"></label>'+
+      '<label><input id="card-version" type="checkbox" data-change="reviewCards-draw"> Show version if it is short and uses simple characters</label>'+
+      (scanReadiness()?'<label><input id="card-score" type="checkbox" data-change="reviewCards-draw"> Show website score and scan date instead of release counts</label>':"")+
+      '<label><input id="card-counts" type="checkbox" data-change="reviewCards-draw"> Show counts and open blockers</label>'+
+      '<label><input id="card-social" type="checkbox" data-change="reviewCards-draw"> Social image · 1200 × 630</label>'+
+      '<div id="card-preview"></div><label class="field">Copy format<select id="card-format" data-change="reviewCards-draw">'+
       '<option value="text">Accessible text</option><option value="markdown">Markdown</option><option value="html">HTML</option></select></label>'+
-      '<textarea aria-label="Public content" id="card-text" readonly></textarea><footer><button class="primary" onclick="reviewCards.copy()">Copy</button>'+
-      '<button onclick="reviewCards.download(false)">Save SVG</button><button onclick="reviewCards.download(true)">Save PNG</button></footer>'+
+      '<textarea aria-label="Public content" id="card-text" readonly></textarea><footer><button class="primary" data-click="reviewCards-copy">Copy</button>'+
+      '<button data-click="reviewCards-download">Save SVG</button><button data-click="reviewCards-downloadAlt">Save PNG</button></footer>'+
       '<p>Only the selected text or image leaves this preview when you copy or download it. No posts, tracking or public profiles. Self-reported, unsigned and limited to the selected checks.</p></section>'+
       historyView(m)+'</div>';
   }

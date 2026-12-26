@@ -162,14 +162,14 @@ const ownerReports=(()=>{
   function form() {
     return '<details class="file-review"><summary>Import CI, build and monitoring evidence</summary>'+
       '<p>Download a blank template for this project and version. It includes a project fingerprint, platform names and version. Keep it private. Only use reports from an authorized run.</p>'+
-      '<button onclick="ownerReports.download()">Download owner template</button> '+
+      '<button data-click="ownerReports-download">Download owner template</button> '+
       '<a href="https://github.com/marktopper/checklist.marktopper.com/blob/main/readiness/OWNER.md" target="_blank" rel="noopener noreferrer">Offline CLI guide ↗</a> <a href="https://github.com/marktopper/checklist.marktopper.com/blob/main/readiness/NATIVE.md" target="_blank" rel="noopener noreferrer">Device and store matrix ↗</a>'+
       '<p>Use the local converter on your computer. Import the summary only. No source, secrets or screenshots are needed here. Self-reported evidence expires in 24 hours. Use the same template for device, virtual machine, signing and store reports.</p>'+
-      '<form onsubmit="event.preventDefault();ownerReports.load(this)"><label class="field">Owner summary · up to 256 KiB<input name="ownerSummary" type="file" accept=".json,application/json" required></label>'+
+      '<form data-submit="ownerReports-load"><label class="field">Owner summary · up to 256 KiB<input name="ownerSummary" type="file" accept=".json,application/json" required></label>'+
       '<button class="primary">Import owner summary</button></form></details>'+
       '<details class="file-review"><summary>Schedule a follow-up review</summary><p>One reminder per project on this browser. Check Evidence to see when it is due. No notifications, server jobs or automatic reads.</p>'+
       '<label class="field">Review in<select id="reminder-time">'+Object.entries(intervals).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join("")+'</select></label>'+
-      '<button onclick="ownerReports.remind()">Set reminder</button> <button onclick="ownerReports.remind(true)">Cancel reminder</button></details>'+
+      '<button data-click="ownerReports-remind">Set reminder</button> <button data-click="ownerReports-remindAlt">Cancel reminder</button></details>'+
       '<p id="reminder-status" role="status"></p>';
   }
   if(typeof window!=="undefined") window.setInterval(refresh,30000);

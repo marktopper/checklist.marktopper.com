@@ -22,7 +22,7 @@ final class ScoreRecord
         }
     }
 
-    public static function measure(WebsiteScan $scan, string $id): ?array
+    public static function measure(WebsiteScan $scan, string $id, bool $shareFindings = false): ?array
     {
         $r = $scan->results;
         if ($scan->status !== 'completed' || ($r['version'] ?? null) !== 2 || ! empty($r['partial'])
@@ -32,7 +32,8 @@ final class ScoreRecord
             || $r['checked_at_unix'] > now()->timestamp + 60 || $r['checked_at_unix'] <= now()->timestamp - 3600) {
             return null;
         }
-        $passed = $issues = 0;
+        $passed = $issues = $na = $info = 0;
+        $findings = [];
         $authorized = false;
         foreach ($r['checks'] as $check) {
             if ($check['key'] === 'source' && $check['status'] === 'unavailable') {
@@ -41,7 +42,18 @@ final class ScoreRecord
             if ($check['key'] === 'daily_rescan' && ($check['evidence'] ?? null) === $id) {
                 $authorized = true;
             }
-            if ($check['status'] === 'pass') {
+            if ($check['key'] === 'daily_rescan') {
+                $info++;
+
+                continue;
+            }
+            if ($shareFindings) {
+                // Only scanner-generated labels and states. No evidence, text from the page or project metadata.
+                $findings[] = ['label' => $check['label'] ?? $check['key'], 'status' => $check['status']];
+            }
+            if ($check['status'] === 'not_applicable') {
+                $na++;
+            } elseif ($check['status'] === 'pass') {
                 $passed++;
             } elseif (in_array($check['status'], ['warning', 'fail', 'needs_attention'], true)) {
                 $issues++;
@@ -53,6 +65,6 @@ final class ScoreRecord
         }
 
         return ['url' => $scan->url, 'time' => $r['checked_at_unix'], 'passed' => $passed,
-            'total' => $total, 'excluded' => count($r['checks']) - $total, 'authorized' => $authorized];
+            'total' => $total, 'na' => $na, 'info' => $info, 'excluded' => count($r['checks']) - $total, 'authorized' => $authorized] + ($shareFindings ? ['findings' => $findings] : []);
     }
 }

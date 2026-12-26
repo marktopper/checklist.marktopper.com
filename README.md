@@ -198,3 +198,11 @@ Guidance reviewed on **2026-12-17**. Platform rules and legal obligations change
 ## License
 
 Unless stated otherwise, this checklist is available under the [Creative Commons Attribution 4.0 International license](LICENSE).
+
+### What the verified score covers
+
+The pass rate counts passes divided by passes, warnings and failures. Coverage counts scored checks divided by applicable checks returned for one page. Manual and inconclusive checks reduce coverage. Missing markup elements and daily authorization are excluded from that denominator. Older publications without this metadata count all returned checks until refreshed.
+
+The header baseline requires one year of HSTS, nosniff, a restrictive referrer policy, explicit cache instructions and a restrictive script, object, base and framing policy. Other valid deployments can fall outside this conservative baseline. Metadata checks inspect declarations without fetching social images or verifying search eligibility. Use Settings → Website checks for private intent comparisons and the [rendered build worker](readiness/README.md#rendered-build-worker) for local Playwright and axe observations.
+
+Publishing check names and statuses is optional. Republish with that option cleared to return to aggregate results only. Public scores never include project settings, private observations or the contents of the scanned page.

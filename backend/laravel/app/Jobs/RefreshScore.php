@@ -40,10 +40,12 @@ class RefreshScore implements ShouldBeUnique, ShouldQueue
         $path = ScoreRecord::path($id);
         // Consume consent for this run before any network call. An interruption
         // leaves the schedule paused, never replayed by a queue retry.
-        $scan = Cache::lock('publish:'.$id, 10)->block(3, function () use ($path, $id) {
+        $shareFindings = false;
+        $scan = Cache::lock('publish:'.$id, 10)->block(3, function () use ($path, $id, &$shareFindings) {
             if (! is_file($path) || ! self::due($record = File::json($path))) {
                 return null;
             }
+            $shareFindings = isset($record['findings']);
             $host = parse_url($record['url'], PHP_URL_HOST);
             if (! Cache::add('daily-host:'.hash('sha256', $host), true, 60)) {
                 return null;
@@ -62,7 +64,7 @@ class RefreshScore implements ShouldBeUnique, ShouldQueue
             return;
         }
         RunWebsiteScan::dispatchSync($scan->id);
-        $fresh = ScoreRecord::measure($scan->refresh(), $id);
+        $fresh = ScoreRecord::measure($scan->refresh(), $id, $shareFindings);
         Cache::lock('publish:'.$id, 10)->block(3, function () use ($path, $id, $scan, $fresh) {
             if (! is_file($path)) {
                 return;
