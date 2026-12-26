@@ -1220,8 +1220,12 @@ const currentCheck = id => scopeChecks.isCurrent(state,id);
 const count = (rs) => rs.filter((r) => currentCheck(r.id)).length,
   bar = (n, total) =>
     `<div class="bar"><i style="width:${(100 * n) / (total || 1)}%"></i></div>`;
+function projectLabel(p) {
+  const version = p.data.fields.version;
+  return /^Scan [0-9-]+ [0-9:]+ UTC$/.test(version) ? p.name + " · " + version : p.name;
+}
 function projectOptions() {
-  return `${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(p.name)}</option>`).join("")}<option value="+">＋ New release</option>`;
+  return `${page === 4 ? "<option disabled selected>New release</option>" : ""}${projects.map((p) => `<option value="${p.id}" ${project === p && page !== 4 ? "selected" : ""}>${esc(projectLabel(p))}</option>`).join("")}<option value="+">＋ New release</option>`;
 }
 function renderShell() {
   const available = project && state.platforms.length;
@@ -1258,11 +1262,23 @@ function render() {
   if (page === 5) releaseEvidence.update();
   if (page === 6) reviewCards.draw();
 }
+function onboarding() {
+  return `<div class="title"><h1>New release</h1><button onclick="$('#import').click()">${icon("upload",18)}Import JSON</button></div>
+  ${location.protocol === "file:" ? '<p class="hint">Website scans need the Laravel server. Open the hosted Checklist or choose platforms below for an offline checklist.</p>' : `<form class="quick-site" onsubmit="event.preventDefault();quickScan(this.elements.address.value)">
+    <h2>${icon("globe",25)}Scan a website</h2>
+    <p>Enter a public page to start your website checklist.</p>
+    <div><input name="address" aria-label="Website URL" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="none" required maxlength="2048" placeholder="example.com">
+    <button class="primary">${icon("play",18)}Scan website</button></div>
+    <small>Only scan where permitted. We check robots.txt and the exact HTTPS page. Never enter private or signed links.</small>
+  </form>`}`;
+}
 function setup(edit) {
   if (edit) settingsSnapshot = generalValues();
   const d = edit ? state : blankState();
   draft = structuredClone(d);
-  return `<form class="release-form" onsubmit="createRelease(event,${edit})">${edit ? "" : "<h1>New release</h1>"}<h2>What are you releasing?</h2><p class="platform-help">Select one or more platforms.</p><div class="tiles">${Object.entries(
+  return `${edit ? "" : onboarding()}<form class="release-form" onsubmit="createRelease(event,${edit})">
+  ${edit ? '<h2>What are you releasing?</h2><p class="platform-help">Select one or more platforms.</p>' :
+    '<h2>Plan an app or custom release</h2><p class="platform-copy">Choose one or more platforms to set up a checklist without scanning.</p>'}<div class="tiles">${Object.entries(
     types,
   )
     .map(
@@ -1283,7 +1299,7 @@ function setup(edit) {
    )
    .join("")}
  ${edit ? ["decision", "decision-maker", "release-window"].map((k) => `<label class="field">${k.replace("-", " ")}<input name="${k}" value="${esc(d.fields[k])}"></label>`).join("") + `<label class="field">Exceptions<textarea name="exceptions">${esc(d.fields.exceptions)}</textarea></label>` + releaseEvidence.profile() : ""}</section><section class="summary"><h2>Your checklist</h2><div class="paper">${icon("square-check-big", 84)}${icon("pencil", 68)}</div><div id="counts">${summary()}</div></section></div>
- <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" onclick="go(0)">Cancel</button><button type="button" onclick="$(\'#import\').click()">Import JSON</button>' : ""}</footer></form>`;
+ <footer><button class="primary" id="create">${edit ? "Save changes" : "Create release →"}</button>${!edit ? '<button type="button" onclick="go(0)">Cancel</button>' : ""}</footer></form>`;
 }
 function summary() {
   let r = rows(draft),
@@ -1295,6 +1311,17 @@ function syncTypes() {
     document.querySelectorAll(".tiles input:checked"),
     (el) => el.value,
   );
+  if (page === 4) {
+    const custom = draft.platforms.length > 0;
+    const quick = $(".quick-site");
+    if (quick) quick.hidden = custom;
+    $(".release-form .split").hidden = !custom;
+    $(".release-form footer").hidden = !custom;
+    $("#f-product input").required = custom;
+    $(".platform-copy").textContent = custom && quick
+      ? "Select all that apply. Clear the selection to return to the website scan."
+      : "Choose one or more platforms to set up a checklist without scanning.";
+  }
   $("#counts").innerHTML = summary();
   $("#f-url").hidden = !draft.platforms.includes("website");
   $("#f-url input").disabled = $("#f-url").hidden;
@@ -1372,12 +1399,16 @@ function createRelease(e, edit) {
     persist(project, true);
     activate(project);
   } else {
-    const p = { id: uid(), name, data: d };
-    if (!cloud.fits([...projects, p])) return notify("This project would exceed the 900 KB sync limit. Use Guest mode or a smaller project.");
-    projects.push(p);
-    persist(p, true);
-    activate(p);
+    addRelease(name, d);
   }
+}
+function addRelease(name, data) {
+  const p = { id: uid(), name, data };
+  if (!cloud.fits([...projects, p])) return notify("This project would exceed the 900 KB sync limit. Use Guest mode or a smaller project.");
+  projects.push(p);
+  persist(p, true);
+  activate(p);
+  return p;
 }
 function openGroup(i, id = "") {
   go(1);
@@ -1835,26 +1866,49 @@ async function api(url, options = {}) {
     });
   return res.json();
 }
+function scanAddress(url) {
+  if (!valid(url) || !/^https:\/\/[a-zA-Z0-9.-]+(?::443)?(?:\/[a-zA-Z0-9._/-]*)?$/.test(url) ||
+      /\/\.{1,2}(?:\/|$)|\/\//.test(url.slice(8)) || !new URL(url).hostname.includes(".") ||
+      ["/robots.txt", "/hacker.txt", "/.well-known/security.txt"].includes(new URL(url).pathname))
+    return notify("Use a public HTTPS page without private paths, credentials, query strings, fragments or encoded characters.");
+  return new URL(url).href;
+}
+function permitScan(url) {
+  return confirm("Only proceed if this site permits these automated public reads. Never submit private or signed addresses.\n\n1. " +
+      new URL(url).origin + "/robots.txt\n2. " + url +
+      "\n\nNo redirects or linked resources. The service keeps the URL and findings for one hour plus cleanup time. Check now?");
+}
+function quickScan(value) {
+  const raw = value.trim();
+  const url = scanAddress(/^https:\/\//i.test(raw) ? "https://" + raw.slice(8) : "https://" + raw);
+  if (!url) return;
+  if (Array.from(document.querySelectorAll(".release-form .field input")).some(el => el.value) &&
+      !confirm("Discard the custom release details and start a website checklist?")) return;
+  if (!permitScan(url)) return;
+  const name = new URL(url).hostname.slice(0,100);
+  const data = blankState();
+  data.platforms = ["website"];
+  data.fields.product = name;
+  data.fields.version = "Scan " + new Date().toISOString().slice(0,19).replace("T"," ") + " UTC";
+  if (setTarget(data, url) && addRelease(name, data)) queueScan(url);
+}
 async function start(url) {
   if (state.websiteScan) {
     go(2);
     return;
   }
-  if (!valid(url) || !/^https:\/\/[a-zA-Z0-9.-]+(?::443)?(?:\/[a-zA-Z0-9._/-]*)?$/.test(url) ||
-      /\/\.{1,2}(?:\/|$)|\/\//.test(url.slice(8)) || !new URL(url).hostname.includes(".") ||
-      ["/robots.txt", "/hacker.txt", "/.well-known/security.txt"].includes(new URL(url).pathname))
-    return notify("Use a public HTTPS page without private paths, credentials, query strings, fragments or encoded characters.");
-  url = new URL(url).href;
+  url = scanAddress(url);
+  if (!url) return;
   const previous = state.websiteReport;
   if (!state.websiteAttempt && previous && previous.binding===scopeChecks.confirmationScope(state) && !previous.partial && !previous.historical && previous.build === (state.fields.version || "") &&
       samePageTarget(previous.target_url, url) && Date.now() / 1000 - previous.checked_at_unix < 60) {
     go(2);
     return notify("Showing the last minute’s report. Wait one minute before checking again.");
   }
-  if (!confirm("Only proceed if this site permits these automated public reads. Never submit private or signed addresses.\n\n1. " +
-      new URL(url).origin + "/robots.txt\n2. " + url +
-      "\n\nNo redirects or linked resources. The service keeps the URL and findings for one hour plus cleanup time. Check now?")) return;
-  if (!setTarget(state, url)) return;
+  if (!permitScan(url) || !setTarget(state, url)) return;
+  return queueScan(url);
+}
+async function queueScan(url) {
   const p = project,
     d = state,
     run = { log: [], stage: "queued" },

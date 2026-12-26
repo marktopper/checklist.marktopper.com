@@ -123,6 +123,7 @@ async function check(browser, provider) {
     ),
   });
   await p.locator("#notice").filter({ hasText: "900 KB" }).waitFor();
+  await p.getByText("Desktop", { exact: true }).click();
   await p.fill("[name=product]", "Draft");
   await click("Manage sync");
   assert.equal(writes, 0);

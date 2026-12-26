@@ -1195,3 +1195,30 @@ dialog::backdrop {
   .release-form #f-owner, .release-form #f-date { grid-column: 1/-1 }
   .work .filters input, .work .filters select { grid-column: 1/-1 }
 }
+
+.quick-site {
+  padding: clamp(16px, 2.2vw, 32px);
+  border: 1px solid #c9dcff;
+  border-radius: 16px;
+  background: #f0f6ff;
+  margin-bottom: clamp(26px, 3vw, 48px);
+}
+.quick-site h2, .quick-site > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.quick-site h2 svg { color: var(--blue) }
+.quick-site p, .platform-copy { color: #43536e; margin: 8px 0 16px }
+.quick-site input { flex: 1; width: 100%; font-size: 16px }
+.quick-site input, .quick-site button { min-height: 50px }
+.quick-site small { display: block; margin-top: 12px; color: #43536e; line-height: 1.5 }
+.creating .release-form h2 { margin-bottom: 0 }
+.creating .tiles { margin-top: 12px }
+@media (max-width: 600px) {
+  .quick-site > div { flex-direction: column }
+  .quick-site button { width: 100% }
+  .quick-site small { font-size: 12px }
+  .creating .release-form footer { grid-template-columns: 1fr }
+}
