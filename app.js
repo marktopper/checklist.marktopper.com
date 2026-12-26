@@ -1785,6 +1785,65 @@ function comparison(report, previous = report?.previous) {
   }).join("");
   return `<details class="comparison"><summary>Previous ${previous.partial ? "partial " : ""}scan · ${esc(previous.build || "Unspecified build")} · ${esc(time)}</summary>${changes || "<p>No change in previously recorded statuses.</p>"}</details>`;
 }
+function scanReadiness() {
+  const report = state.websiteReport;
+  if (!web() || state.websiteScan || state.websiteAttempt || !report || report.partial ||
+      report.version !== 2 || staleReport(report) || !report.requests.includes("page") ||
+      !samePageTarget(report.target_url, state.websiteUrl)) return null;
+  const checks = report.checks;
+  const passed = checks.filter(c => c.status === "pass").length;
+  const fixes = checks.filter(attention);
+  const total = passed + fixes.length;
+  if (!total || checks.some(c => c.key === "source" && c.status === "unavailable")) return null;
+  return {
+    percent: Math.floor(100 * passed / total), passed, total, excluded: checks.length - total,
+    date: new Date(report.checked_at_unix * 1000).toISOString().slice(0,10)
+  };
+}
+function priorityFor(check, item) {
+  if (check.key === "http_status" || check.status === "fail" || item?.severity === "blocker") return 0;
+  if (["language","alt","viewport","html_title","content-security-policy","strict-transport-security",
+       "x-content-type-options","referrer-policy","cache-control","c023","c030","c034"].includes(check.key)) return 1;
+  return 2;
+}
+function scanSummary(report) {
+  if (!report || report.partial || staleReport(report)) return "";
+  const score = scanReadiness();
+  const fixes = report.checks.flatMap((check, index) => {
+    if (!attention(check)) return [];
+    const item = readinessRegister.items.find(r => r.id === check.key);
+    return [{check, index, rank:priorityFor(check,item), advice:item?.remediation || check.details}];
+  }).sort((a,b) => a.rank-b.rank);
+  const unavailable = '<p class="hint">No score available. A current scan with usable page results is required.</p>';
+  if (!score && !fixes.length) return unavailable;
+  const top = fixes.slice(0,3).map(({check,index,rank,advice}) =>
+    `<li><button onclick="showFinding(${index})"><span><small>${["Fix first","High priority","Normal priority"][rank]}</small>
+    <b>${esc(check.label)}</b>${esc(advice)}</span>${icon("chevron-right",18)}</button></li>`).join("");
+  return `<section class="scan-summary">
+    ${score ? `<div class="scan-grade"><div class="ring" style="--pct:${score.percent}%"><b>${score.percent}%</b></div>
+      <div><h2>Website readiness</h2><strong>${score.passed} of ${score.total} scored checks passed</strong>
+      <p>One page · Warnings and failures count against the score. ${score.excluded} other results excluded. Manual review still required.</p></div>
+      <button class="primary" onclick="previewScore()">${icon("tag",18)}Share score</button></div>` : unavailable}
+    ${top ? `<h2>Prioritized fixes</h2><p>Page errors and blockers come first, followed by core page and browser checks. Select a fix to see the finding.</p>
+    <ol>${top}</ol>${fixes.length>3 ? `<button onclick="filter='Attention';render();document.getElementById('findings').scrollIntoView()">View all ${fixes.length} issues</button>` : ""}` :
+    "<p>No automated warnings or failures. Review the remaining checks before release.</p>"}
+  </section>`;
+}
+function showFinding(index) {
+  filter = "All";
+  render();
+  const finding = document.querySelectorAll("#findings details")[index];
+  if (!finding) return;
+  finding.open = true;
+  finding.querySelector("summary").focus({preventScroll:true});
+  finding.scrollIntoView({block:"start"});
+}
+function previewScore() {
+  go(6);
+  const option = $("#card-score");
+  if (option) option.click();
+  else notify("Run a fresh website scan to share the score.");
+}
 function live() {
   if (!web())
     return '<h1>Live scan</h1><p>Choose Website in General settings to check a public URL.</p><button onclick="go(3)">Project settings</button>';
@@ -1813,7 +1872,8 @@ function live() {
      ? "<p>Enter a public website to check its response, headers and HTML. Never submit signed or private links.</p>"
      : `
  ${report?.partial ? "" : `<div class="bar"><i class="${busy ? "moving" : ""}" style="width:${Math.min(100, stage * 25 + 15)}%"></i></div><div class="steps">${["Queue", "Connection", "Page analysis", "Report"].map((t, i) => `<div>${i < stage ? icon("circle-check", 30) : i === stage ? '<i class="spin"></i>' : icon("circle", 30)}<b>${t}<small>${i < stage ? "Completed" : i === stage ? "In progress" : "Pending"}</small></b></div>`).join("")}</div>`}
- <div class="split"><section><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual", "Unavailable"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
+ ${scanSummary(report)}
+ <div class="split"><section id="findings"><h2>${busy ? "Live findings" : "Findings"}</h2><div class="filters">${["All", "Passed", "Attention", "Manual", "Unavailable"].map((f) => `<button class="${filter === f ? "primary" : ""}" onclick="filter='${f}';render()">${f} (${checks.filter((c) => f === "All" || kind(c) === f).length})</button>`).join("")}</div>
  ${
    checks
      .filter((c) => filter === "All" || kind(c) === filter)

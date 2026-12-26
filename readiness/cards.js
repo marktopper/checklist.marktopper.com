@@ -52,9 +52,10 @@ const reviewCards = (() => {
     const evidence=metrics.evidenced+"/"+metrics.total+" evidenced";
     const manual=metrics.manual+"/"+metrics.manualTotal+" manual";
     const unresolved=metrics.blockers+" blockers unresolved · "+metrics.open+" need attention";
-    const counts=options.counts ? evidence+" · "+manual : "Private review · totals withheld";
-    const status=options.counts ? unresolved : "Review progress only";
-    const stamp="Self-reported · selected checks · "+metrics.date;
+    const score=options.score;
+    const counts=score ? "Website readiness · "+score.percent+"% · "+score.passed+"/"+score.total+" passed" : options.counts ? evidence+" · "+manual : "Private review · totals withheld";
+    const status=score ? "One page · "+score.excluded+" excluded · Manual review required" : options.counts ? unresolved : "Review progress only";
+    const stamp=score ? "Self-reported automated scan · "+score.date+" UTC" : "Self-reported · selected checks · "+metrics.date;
     const words=[title,counts,status,stamp].join(" · ");
     const text=words+" · Check your own release "+home;
     const markdown="["+words.replace(/([_*])/g,"\\$1")+"]("+home+")";
@@ -112,6 +113,7 @@ const reviewCards = (() => {
       '<div class="card-grid"><section><h2>Private preview</h2><p>Choose what to disclose. The card starts without identifiers, version or counts. Downloaded copies cannot be recalled.</p>'+
       '<label class="field">Public label<input id="card-label" maxlength="35" autocomplete="off" placeholder="Release review" oninput="reviewCards.draw()"></label>'+
       '<label><input id="card-version" type="checkbox" onchange="reviewCards.draw()"> Show version if it is short and uses simple characters</label>'+
+      (scanReadiness()?'<label><input id="card-score" type="checkbox" onchange="reviewCards.draw()"> Show website score and scan date instead of release counts</label>':"")+
       '<label><input id="card-counts" type="checkbox" onchange="reviewCards.draw()"> Show counts and open blockers</label>'+
       '<label><input id="card-social" type="checkbox" onchange="reviewCards.draw()"> Social image · 1200 × 630</label>'+
       '<div id="card-preview"></div><label class="field">Copy format<select id="card-format" onchange="reviewCards.draw()">'+
@@ -123,7 +125,15 @@ const reviewCards = (() => {
   }
   function draw() {
     if (!$("#card-preview")) return;
-    const art=format(current(),{label:$("#card-label").value,includeBuild:$("#card-version").checked,counts:$("#card-counts").checked,social:$("#card-social").checked});
+    const includeScore=$("#card-score")?.checked;
+    const score=includeScore ? scanReadiness() : null;
+    $("#card-counts").disabled=!!includeScore;
+    if(includeScore && !score) {
+      $("#card-preview").textContent="Score expired or changed. Uncheck the score or run a new scan.";
+      $("#card-text").value="";
+      return;
+    }
+    const art=format(current(),{score,label:$("#card-label").value,includeBuild:$("#card-version").checked,counts:$("#card-counts").checked,social:$("#card-social").checked});
     $("#card-preview").innerHTML=art.svg;
     const history=$(".card-grid > section:last-child");
     if (history) history.outerHTML=historyView(current());
@@ -133,6 +143,7 @@ const reviewCards = (() => {
   function verifiedPreview() {
     const previous=$("#card-text").value;
     draw();
+    if (!$("#card-text").value) return false;
     if (previous===$("#card-text").value) return true;
     notify("Measurements changed. Review the refreshed preview and try again.");
     return false;

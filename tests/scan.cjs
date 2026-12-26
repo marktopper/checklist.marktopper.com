@@ -224,6 +224,37 @@ async function exercise(browser) {
   await page.waitForSelector(".scan");
   assert.equal(await page.inputValue("[name=targetUrl]"),url);
   assert.deepEqual(await page.evaluate(()=>projects.slice(0,-1).map(p=>p.id)),before);
+  await click("Live scan");
+  assert.match(await page.locator(".scan-grade").innerText(),/40 of 41/);
+  await page.evaluate(()=>{
+    const r=state.websiteReport;
+    r.checks=[
+      {key:"description",status:"warning",label:"Description",details:"Write a summary"},
+      {key:"alt",status:"warning",label:"Images",details:"Review alternatives"},
+      {key:"http_status",status:"warning",label:"Page response",details:"Check the route"},
+      {key:"manual",status:"manual",label:"Manual",details:"Private"},
+      {key:"missing",status:"unavailable",label:"Missing",details:"Private"},
+      {key:"https",status:"pass",label:"HTTPS",details:"Private"}
+    ];
+    render();
+  });
+  assert.deepEqual(await page.locator(".scan-summary li b").allTextContents(),["Page response","Images","Description"]);
+  await page.locator(".scan-summary li button").first().click();
+  assert.match(await page.locator("#findings details[open]").innerText(),/Check the route/);
+  await click("Share score");
+  for(const format of ["text","html","markdown"]){
+    await page.selectOption("#card-format",format);
+    const text=await page.inputValue("#card-text");
+    assert.match(text,/25% · 1\/4 passed/);
+    assert.match(text,/2 excluded/);
+    assert.doesNotMatch(text,/Private|sample.example|Check the route/);
+  }
+  assert.match(await page.locator("#card-preview").textContent(),/25%/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.evaluate(()=>{state.websiteReport.checked_at_unix-=90000;reviewCards.draw()});
+  assert.equal(await page.inputValue("#card-text"),"");
+  await click("Live scan");
+  assert.equal(await page.locator(".scan-summary").count(),0);
   assert.deepEqual(errors, []);
   console.log("Guest scan, 41 streamed checks, cancellation, retry, cache and reload passed");
 }
